@@ -94,7 +94,7 @@ enum Yahoo {
               let url = URL(string: "https://query1.finance.yahoo.com/v8/finance/chart/\(path)?range=1d&interval=5m")
         else { throw .notFound }
         var request = URLRequest(url: url, timeoutInterval: 20)
-        // Yahoo answers curl's and URLSession's default user agents with 429.
+        // Yahoo answers some non-browser user agents, such as curl's, with 429.
         request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
         let data: Data
         let response: URLResponse
