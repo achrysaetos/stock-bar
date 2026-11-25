@@ -31,32 +31,6 @@ private func makeStore(
         #expect(store.pinned == "^GSPC")
     }
 
-    @Test func addTrimsUppercasesAndPersists() async {
-        let (store, defaults) = makeStore(symbols: ["NVDA"])
-        #expect(await store.add("  tsla \n") == nil)
-        #expect(store.symbols == ["NVDA", "TSLA"])
-        #expect(store.entries["TSLA"]?.quote?.symbol == "TSLA")
-        #expect(defaults.stringArray(forKey: "symbols") == ["NVDA", "TSLA"])
-        #expect(Store(defaults: defaults, fetch: stubFetch()).symbols == ["NVDA", "TSLA"])
-    }
-
-    @Test func addRejectsDuplicatesWithoutFetching() async {
-        let (store, _) = makeStore(symbols: ["NVDA"], fetch: { _ throws(QuoteError) in
-            Issue.record("a duplicate should not be looked up")
-            throw .unreachable
-        })
-        #expect(await store.add("nvda") == .duplicate("NVDA"))
-        #expect(store.symbols == ["NVDA"])
-    }
-
-    @Test func failedLookupAddsNothing() async {
-        let (store, defaults) = makeStore(symbols: ["NVDA"], fetch: stubFetch(failing: ["NOPE": .notFound]))
-        #expect(await store.add("nope") == .lookup(.notFound))
-        #expect(store.symbols == ["NVDA"])
-        #expect(store.entries["NOPE"] == nil)
-        #expect(defaults.stringArray(forKey: "symbols") == ["NVDA"])
-    }
-
     @Test func removingThePinnedSymbolPinsTheFirstRemaining() {
         let (store, defaults) = makeStore(symbols: ["NVDA", "^GSPC", "SCHD"], pinned: "^GSPC")
         store.remove("^GSPC")

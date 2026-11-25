@@ -24,8 +24,6 @@ struct PanelView: View {
             .scrollContentBackground(.hidden)
             .frame(height: min(CGFloat(store.symbols.count) * rowHeight, 440))
             Divider()
-            AddField(store: store)
-            Divider()
             Footer(store: store)
         }
         .frame(width: 340)
@@ -93,41 +91,6 @@ struct QuoteRow: View {
     }
 }
 
-struct AddField: View {
-    let store: Store
-    @State private var text = ""
-    @State private var isChecking = false
-    @State private var error: AddError?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                TextField("Add symbol, e.g. TSLA", text: $text)
-                    .textFieldStyle(.roundedBorder)
-                    .disabled(isChecking)
-                    .onSubmit(submit)
-                if isChecking { ProgressView().controlSize(.small) }
-            }
-            if let error {
-                Text(error.message).font(.caption).foregroundStyle(.red)
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .onChange(of: text) { error = nil }
-    }
-
-    private func submit() {
-        guard !isChecking else { return }
-        Task {
-            isChecking = true
-            let failure = await store.add(text)
-            isChecking = false
-            if let failure { error = failure } else { text = "" }
-        }
-    }
-}
-
 struct Footer: View {
     let store: Store
 
@@ -135,16 +98,16 @@ struct Footer: View {
         HStack(spacing: 10) {
             Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             Spacer()
-            if store.isRefreshing {
-                ProgressView().controlSize(.small)
-            } else {
-                Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless)
-                    .keyboardShortcut("r")
-                    .help("Refresh")
+            Button {
+                store.refresh()
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .symbolEffect(.rotate, isActive: store.isRefreshing)
             }
+            .buttonStyle(.borderless)
+            .keyboardShortcut("r")
+            .help("Refresh")
         }
-        .frame(height: 20)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
     }

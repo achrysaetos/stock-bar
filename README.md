@@ -2,11 +2,11 @@
 
 Stock Bar is a macOS menu bar app that shows one quote in the menu bar and a short watchlist in a popover. The menu bar item stacks the label, the price, and the percent change since the previous close in a column, next to the day's price line in green or red. Outside regular hours the price is the latest pre-market or after-hours trade, and those stretches of the line are drawn fainter. In the watchlist, a row's caption shows the pre-market or after-hours move on its own.
 
-Click the item to open the watchlist. Each row shows the day's line, the price, and the percent change. Drag rows to reorder them. Right-click a row to show it in the menu bar or to remove it. Type a symbol in the field at the bottom and press Return to add it. Stock Bar adds the symbol only after Yahoo Finance returns a quote for it. Right-click the menu bar item for Refresh, Open at Login, and Quit.
+Click the item to open the watchlist. Each row shows the day's line, the price, and the percent change. Drag rows to reorder them. Right-click a row to show it in the menu bar or to remove it. Right-click the menu bar item for Refresh, Open at Login, and Quit.
 
 ## Requirements
 
-- macOS 14 or later
+- macOS 15 or later
 - Swift 6 (Xcode or the Command Line Tools)
 
 ## Build and run
@@ -20,7 +20,7 @@ swift test
 
 ## Settings
 
-Stock Bar stores its settings in the `local.StockBar` defaults domain. You can change the watchlist and the menu bar symbol in the popover, or set them with `defaults` while the app is not running:
+Stock Bar stores its settings in the `local.StockBar` defaults domain. The popover can reorder, remove, and pin symbols. To add a symbol, set the list with `defaults` while the app is not running:
 
 ```sh
 defaults write local.StockBar symbols -array '^GSPC' SCHD SCHG NVDA

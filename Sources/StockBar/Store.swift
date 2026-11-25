@@ -15,18 +15,6 @@ struct Entry: Equatable, Sendable {
     }
 }
 
-enum AddError: Error, Equatable {
-    case duplicate(String)
-    case lookup(QuoteError)
-
-    var message: String {
-        switch self {
-        case .duplicate(let symbol): "\(symbol) is already in the list."
-        case .lookup(let error): error.message
-        }
-    }
-}
-
 @MainActor @Observable
 final class Store {
     typealias Fetch = @Sendable (String) async throws(QuoteError) -> Quote
@@ -137,24 +125,6 @@ final class Store {
     }
 
     // MARK: Symbol list
-
-    /// Looks the symbol up first and adds it only if Yahoo knows it.
-    func add(_ input: String) async -> AddError? {
-        let symbol = Self.normalize(input)
-        guard !symbol.isEmpty else { return nil }
-        guard !symbols.contains(symbol) else { return .duplicate(symbol) }
-        let quote: Quote
-        do throws(QuoteError) {
-            quote = try await fetch(symbol)
-        } catch {
-            return .lookup(error)
-        }
-        guard !symbols.contains(symbol) else { return .duplicate(symbol) }
-        entries[symbol] = Entry(quote: quote, error: nil, fetchedAt: .now)
-        symbols.append(symbol)
-        save()
-        return nil
-    }
 
     /// The last symbol can't be removed: the menu bar always shows one.
     func remove(_ symbol: String) {
