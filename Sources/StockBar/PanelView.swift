@@ -8,7 +8,7 @@ struct PanelView: View {
         VStack(spacing: 0) {
             List {
                 ForEach(store.symbols, id: \.self) { symbol in
-                    QuoteRow(symbol: symbol, entry: store.entries[symbol], isPinned: symbol == store.pinned)
+                    QuoteRow(symbol: symbol, entry: store.entries[symbol])
                         .frame(height: rowHeight - 8)
                         .listRowInsets(EdgeInsets(top: 4, leading: 10, bottom: 4, trailing: 10))
                         .contextMenu {
@@ -33,7 +33,6 @@ struct PanelView: View {
 struct QuoteRow: View {
     let symbol: String
     let entry: Entry?
-    let isPinned: Bool
 
     var body: some View {
         let quote = entry?.quote
@@ -41,12 +40,7 @@ struct QuoteRow: View {
         let trend = Color(nsColor: (quote?.change ?? 0) < 0 ? StatusImage.fallingColor : StatusImage.risingColor)
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 4) {
-                    Text(quote?.label ?? symbol).fontWeight(.medium).lineLimit(1)
-                    if isPinned {
-                        Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary).help("Shown in the menu bar")
-                    }
-                }
+                Text(quote?.label ?? symbol).fontWeight(.medium).lineLimit(1)
                 if let caption = caption(quote: quote, now: now) {
                     Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
