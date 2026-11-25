@@ -10,7 +10,7 @@ enum StatusImage {
     private static let lineLength: CGFloat = 36
     private static let lineWidth: CGFloat = 1.2
     private static let labelFont = NSFont.systemFont(ofSize: 7, weight: .semibold)
-    private static let priceFont = NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .medium)
+    private static let priceFont = NSFont.monospacedDigitSystemFont(ofSize: 7.5, weight: .medium)
     private static let percentFont = NSFont.monospacedDigitSystemFont(ofSize: 7.5, weight: .medium)
     /// diff-bar's removed and added colors, so the bars read as one set.
     static let fallingColor = NSColor(srgbRed: 0.80, green: 0.47, blue: 0.38, alpha: 0.85)
@@ -20,7 +20,7 @@ enum StatusImage {
         let rising = quote.change >= 0
         let rows: [(String, NSFont, CGFloat)] = [
             (quote.label, labelFont, 14),
-            (Format.price(quote.price, decimals: quote.decimals), priceFont, 6),
+            (Format.price(quote.price, decimals: quote.decimals), priceFont, 6.5),
             (Format.percent(quote.changeFraction), percentFont, -1),
         ]
         let textWidth = ceil(rows.map { ($0.0 as NSString).size(withAttributes: [.font: $0.1]).width }.max() ?? 0)
