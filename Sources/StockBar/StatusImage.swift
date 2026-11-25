@@ -7,7 +7,7 @@ import AppKit
 enum StatusImage {
     private static let height: CGFloat = 22
     private static let gap: CGFloat = 4
-    private static let lineLength: CGFloat = 36
+    private static let lineLength: CGFloat = 44
     private static let lineWidth: CGFloat = 1.2
     private static let labelFont = NSFont.systemFont(ofSize: 7, weight: .semibold)
     private static let priceFont = NSFont.monospacedDigitSystemFont(ofSize: 7.5, weight: .medium)
