@@ -3,7 +3,7 @@ import Testing
 @testable import StockBar
 
 private func quote(_ symbol: String, session: ClosedRange<Date> = .distantPast ... .distantPast) -> Quote {
-    Quote(symbol: symbol, name: symbol, price: 10, previousClose: 9, decimals: 2, points: [9, 10], session: session)
+    Quote(symbol: symbol, name: symbol, regularPrice: 10, previousClose: 9, decimals: 2, points: [9, 10], session: session)
 }
 
 /// Knows every symbol except the ones listed as failing.
@@ -119,6 +119,13 @@ private final class Failing: @unchecked Sendable {
     private func entry(open: Bool) -> Entry {
         let session = open ? now.addingTimeInterval(-60)...now.addingTimeInterval(60) : .distantPast ... .distantPast
         return Entry(quote: quote("A", session: session), error: nil, fetchedAt: now)
+    }
+
+    @Test func pollsEveryMinuteDuringExtendedHours() {
+        var afterHours = quote("A", session: now.addingTimeInterval(-7200)...now.addingTimeInterval(-3600))
+        afterHours.extendedHours = now.addingTimeInterval(-9000)...now.addingTimeInterval(3600)
+        let entry = Entry(quote: afterHours, error: nil, fetchedAt: now)
+        #expect(Store.delay(after: [entry], rateLimited: false, now: now) == .seconds(60))
     }
 
     @Test func pollsEveryMinuteWhileAnyMarketIsOpen() {

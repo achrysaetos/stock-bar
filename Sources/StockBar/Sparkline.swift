@@ -15,18 +15,35 @@ enum Sparkline {
         guard top > bottom else { return points.map { _ in 0.5 } }
         return points.map { CGFloat(($0 - bottom) / (top - bottom)) }
     }
+
+    /// The pre-market, regular, and after-hours stretches of a line, as index ranges to stroke. Each
+    /// extended stretch reaches into the neighboring regular point so the pieces join.
+    static func segments(count: Int, preCount: Int, postCount: Int) -> [(indices: ClosedRange<Int>, isRegular: Bool)] {
+        let regularStart = preCount
+        let regularEnd = count - postCount - 1
+        var segments: [(ClosedRange<Int>, Bool)] = []
+        func add(_ lower: Int, _ upper: Int, _ isRegular: Bool) {
+            let lower = max(lower, 0), upper = min(upper, count - 1)
+            if lower < upper { segments.append((lower...upper, isRegular)) }
+        }
+        if preCount > 0 { add(0, regularStart, false) }
+        add(regularStart, regularEnd, true)
+        if postCount > 0 { add(regularEnd, count - 1, false) }
+        return segments
+    }
 }
 
 struct SparklineShape: Shape {
     let values: [CGFloat]
+    var indices: ClosedRange<Int>?
 
     func path(in rect: CGRect) -> Path {
         Path { path in
             guard values.count >= 2 else { return }
             let step = rect.width / CGFloat(values.count - 1)
-            for (index, value) in values.enumerated() {
-                let point = CGPoint(x: rect.minX + CGFloat(index) * step, y: rect.maxY - value * rect.height)
-                index == 0 ? path.move(to: point) : path.addLine(to: point)
+            for (offset, index) in (indices ?? 0...values.count - 1).enumerated() {
+                let point = CGPoint(x: rect.minX + CGFloat(index) * step, y: rect.maxY - values[index] * rect.height)
+                offset == 0 ? path.move(to: point) : path.addLine(to: point)
             }
         }
     }

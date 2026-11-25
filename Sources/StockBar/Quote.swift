@@ -3,20 +3,59 @@ import Foundation
 struct Quote: Equatable, Sendable {
     let symbol: String
     let name: String
-    let price: Double
+    /// The regular session's latest price, or its close once the session ends.
+    let regularPrice: Double
     let previousClose: Double
     let decimals: Int
-    /// Regular-session closes in order, nulls dropped.
+    /// The day's closes in order, nulls dropped: `preCount` pre-market points, then the regular
+    /// session, then `postCount` after-hours points.
     let points: [Double]
+    var preCount = 0
+    var postCount = 0
     let session: ClosedRange<Date>
+    /// Pre-market open to after-hours close; nil for symbols without extended hours, such as indexes.
+    var extendedHours: ClosedRange<Date>?
+
+    /// The latest trade: an extended-hours point when the day's newest point is one.
+    var price: Double {
+        let newestIsExtended = postCount > 0 || (preCount > 0 && preCount == points.count)
+        return newestIsExtended ? points[points.count - 1] : regularPrice
+    }
 
     var change: Double { price - previousClose }
     var changeFraction: Double { previousClose == 0 ? 0 : change / previousClose }
     /// Index symbols like `^GSPC` mean nothing to most people, so indexes go by name.
     var label: String { symbol.hasPrefix("^") ? name : symbol }
 
-    /// Yahoo's chart response has no market-state field; the current regular session is the only signal.
-    func isOpen(at date: Date) -> Bool { session.contains(date) }
+    /// The move outside regular hours: after hours against the regular close, or pre-market against
+    /// the previous close. Nil when the newest point is from the regular session.
+    var extendedMove: (phase: MarketPhase, fraction: Double)? {
+        if postCount > 0, regularPrice != 0 { return (.afterHours, price / regularPrice - 1) }
+        if preCount > 0, preCount == points.count, previousClose != 0 { return (.preMarket, changeFraction) }
+        return nil
+    }
+
+    /// Yahoo's chart response has no market-state field; the trading periods are the only signal.
+    func phase(at date: Date) -> MarketPhase {
+        if session.contains(date) { return .open }
+        guard let extendedHours, extendedHours.contains(date) else { return .closed }
+        return date < session.lowerBound ? .preMarket : .afterHours
+    }
+
+    func isTrading(at date: Date) -> Bool { phase(at: date) != .closed }
+}
+
+enum MarketPhase: Equatable, Sendable {
+    case preMarket, open, afterHours, closed
+
+    var title: String {
+        switch self {
+        case .preMarket: "Pre-market"
+        case .open: "Market open"
+        case .afterHours: "After hours"
+        case .closed: "Market closed"
+        }
+    }
 }
 
 enum QuoteError: Error, Equatable, Sendable {
@@ -41,18 +80,27 @@ extension Quote {
         if chart.error?.code == "Not Found" { throw .notFound }
         guard let result = chart.result?.first else { throw .unreadable }
         let meta = result.meta
-        let period = meta.currentTradingPeriod.regular
-        guard period.start <= period.end else { throw .unreadable }
+        let periods = meta.currentTradingPeriod
+        let regular = periods.regular
+        guard regular.start <= regular.end else { throw .unreadable }
         let closes = result.indicators.quote.first?.close ?? []
-        return Quote(
+        let timed = zip(result.timestamp ?? [], closes).compactMap { time, close in close.map { (time, $0) } }
+        var quote = Quote(
             symbol: meta.symbol,
             name: meta.shortName ?? meta.symbol,
-            price: meta.regularMarketPrice,
+            regularPrice: meta.regularMarketPrice,
             previousClose: meta.chartPreviousClose ?? meta.previousClose ?? meta.regularMarketPrice,
             decimals: meta.priceHint ?? 2,
-            points: zip(result.timestamp ?? [], closes).compactMap(\.1),
-            session: Date(timeIntervalSince1970: period.start)...Date(timeIntervalSince1970: period.end)
+            points: timed.map(\.1),
+            session: Date(timeIntervalSince1970: regular.start)...Date(timeIntervalSince1970: regular.end)
         )
+        if meta.hasPrePostMarketData == true, let pre = periods.pre, let post = periods.post, pre.start <= post.end {
+            // The bar stamped at the closing bell belongs to the regular session.
+            quote.preCount = timed.count { $0.0 < regular.start }
+            quote.postCount = timed.count { $0.0 > regular.end }
+            quote.extendedHours = Date(timeIntervalSince1970: pre.start)...Date(timeIntervalSince1970: post.end)
+        }
+        return quote
     }
 }
 
@@ -74,9 +122,14 @@ private struct ChartResponse: Decodable {
         let chartPreviousClose: Double?
         let previousClose: Double?
         let priceHint: Int?
+        let hasPrePostMarketData: Bool?
         let currentTradingPeriod: TradingPeriods
     }
-    struct TradingPeriods: Decodable { let regular: Period }
+    struct TradingPeriods: Decodable {
+        let pre: Period?
+        let regular: Period
+        let post: Period?
+    }
     struct Period: Decodable {
         let start: Double
         let end: Double
@@ -91,7 +144,7 @@ enum Yahoo {
     static func fetch(_ symbol: String) async throws(QuoteError) -> Quote {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._"))
         guard let path = symbol.addingPercentEncoding(withAllowedCharacters: allowed),
-              let url = URL(string: "https://query1.finance.yahoo.com/v8/finance/chart/\(path)?range=1d&interval=5m")
+              let url = URL(string: "https://query1.finance.yahoo.com/v8/finance/chart/\(path)?range=1d&interval=5m&includePrePost=true")
         else { throw .notFound }
         var request = URLRequest(url: url, timeoutInterval: 20)
         // Yahoo answers some non-browser user agents, such as curl's, with 429.
@@ -125,11 +178,11 @@ enum Format {
     }
 
     /// "S&P 500 7,182.78, down 0.25% today, market closed", for VoiceOver and the tooltip.
-    static func summary(_ quote: Quote, open: Bool, stale: Bool) -> String {
+    static func summary(_ quote: Quote, phase: MarketPhase, stale: Bool) -> String {
         let direction = quote.change < 0 ? "down" : "up"
         let percent = String(format: "%.2f", abs(quote.changeFraction) * 100)
         var text = "\(quote.label) \(price(quote.price, decimals: quote.decimals)), \(direction) \(percent)% today, "
-            + (open ? "market open" : "market closed")
+            + phase.title.lowercased()
         if stale { text += ", not updated in over 5 minutes" }
         return text
     }

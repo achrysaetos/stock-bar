@@ -56,9 +56,15 @@ struct QuoteRow: View {
             .frame(width: 120, alignment: .leading)
 
             if let quote {
-                SparklineShape(values: Sparkline.normalized(points: quote.points, previousClose: quote.previousClose))
-                    .stroke(trend, style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
-                    .frame(height: 20)
+                let values = Sparkline.normalized(points: quote.points, previousClose: quote.previousClose)
+                let style = StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round)
+                ZStack {
+                    ForEach(Sparkline.segments(count: values.count, preCount: quote.preCount, postCount: quote.postCount), id: \.indices) { segment in
+                        SparklineShape(values: values, indices: segment.indices)
+                            .stroke(trend.opacity(segment.isRegular ? 1 : StatusImage.extendedAlpha), style: style)
+                    }
+                }
+                .frame(height: 20)
             } else {
                 Spacer()
             }
@@ -81,6 +87,7 @@ struct QuoteRow: View {
         if let entry, entry.isStale(at: now), let fetchedAt = entry.fetchedAt {
             return "Last updated \(fetchedAt.formatted(date: .omitted, time: .shortened))"
         }
+        if let move = quote?.extendedMove { return "\(move.phase.title) \(Format.percent(move.fraction))" }
         guard let quote, quote.name != quote.label else { return nil }
         return quote.name
     }
@@ -145,7 +152,7 @@ struct Footer: View {
     private var status: String {
         var parts: [String] = []
         if let quote = store.entries[store.pinned]?.quote {
-            parts.append(quote.isOpen(at: .now) ? "Market open" : "Market closed")
+            parts.append(quote.phase(at: .now).title)
         }
         if let lastRound = store.lastRound {
             parts.append("Updated \(lastRound.formatted(date: .omitted, time: .shortened))")

@@ -38,9 +38,9 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         let quote = try parseFixture("btc-1d")
         #expect(quote.session == date(1_795_564_800)...date(1_795_651_140))
         #expect(quote.points.count == 269)
-        #expect(quote.isOpen(at: date(1_795_564_800 + 3 * 3600)))
-        #expect(!quote.isOpen(at: date(1_795_651_141)))
-        #expect(!quote.isOpen(at: date(1_795_564_799)))
+        #expect(quote.isTrading(at: date(1_795_564_800 + 3 * 3600)))
+        #expect(!quote.isTrading(at: date(1_795_651_141)))
+        #expect(!quote.isTrading(at: date(1_795_564_799)))
     }
 
     @Test func unknownSymbolIsNotFound() throws {
@@ -71,14 +71,58 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         #expect(throws: QuoteError.unreadable) { try Quote.parse(Data("<html>".utf8)) }
     }
 
-    @Test func openOnlyWithinTheRegularSession() throws {
-        let quote = try parseFixture("gspc-1d")
+    @Test func indexWithoutExtendedHoursTradesOnlyInTheRegularSession() throws {
+        let quote = try parseFixture("gspc-prepost")
         let start = 1_795_617_000.0, end = 1_795_640_400.0
-        #expect(!quote.isOpen(at: date(start - 1)))
-        #expect(quote.isOpen(at: date(start)))
-        #expect(quote.isOpen(at: date(start + 3600)))
-        #expect(quote.isOpen(at: date(end)))
-        #expect(!quote.isOpen(at: date(end + 1)))
+        #expect(quote.extendedHours == nil)
+        #expect(quote.preCount == 0 && quote.postCount == 0)
+        #expect(quote.price == quote.regularPrice)
+        #expect(quote.extendedMove == nil)
+        #expect(quote.phase(at: date(start - 1)) == .closed)
+        #expect(quote.phase(at: date(start)) == .open)
+        #expect(quote.phase(at: date(end)) == .open)
+        #expect(quote.phase(at: date(end + 1)) == .closed)
+    }
+
+    @Test func afterHoursPriceIsTheLatestTrade() throws {
+        let quote = try parseFixture("nvda-prepost")
+        #expect(quote.preCount == 66)
+        #expect(quote.postCount == 25)
+        #expect(quote.points.count == 170)
+        #expect(quote.regularPrice == 149.3)
+        #expect(quote.price == 149.5)
+        #expect(abs(quote.changeFraction - (149.5 - 155.38) / 155.38) < 1e-12)
+        let move = try #require(quote.extendedMove)
+        #expect(move.phase == .afterHours)
+        #expect(abs(move.fraction - (149.5 / 149.3 - 1)) < 1e-12)
+    }
+
+    @Test func phasesFollowTheTradingPeriods() throws {
+        let quote = try parseFixture("nvda-prepost")
+        let preStart = 1_795_597_200.0, start = 1_795_617_000.0, end = 1_795_640_400.0, postEnd = 1_795_654_800.0
+        #expect(quote.phase(at: date(preStart - 1)) == .closed)
+        #expect(quote.phase(at: date(preStart)) == .preMarket)
+        #expect(quote.phase(at: date(start - 1)) == .preMarket)
+        #expect(quote.phase(at: date(start)) == .open)
+        #expect(quote.phase(at: date(end)) == .open)
+        #expect(quote.phase(at: date(end + 1)) == .afterHours)
+        #expect(quote.phase(at: date(postEnd)) == .afterHours)
+        #expect(quote.phase(at: date(postEnd + 1)) == .closed)
+    }
+
+    @Test func preMarketPriceBeforeTheOpenMovesAgainstThePreviousClose() throws {
+        let json = """
+        {"chart":{"result":[{"meta":{"symbol":"X","regularMarketPrice":100,"chartPreviousClose":100,
+        "hasPrePostMarketData":true,"currentTradingPeriod":{"pre":{"start":0,"end":100},
+        "regular":{"start":100,"end":200},"post":{"start":200,"end":300}}},
+        "timestamp":[10,20,30],"indicators":{"quote":[{"close":[101,102,103]}]}}],"error":null}}
+        """
+        let quote = try Quote.parse(Data(json.utf8))
+        #expect(quote.preCount == 3)
+        #expect(quote.price == 103)
+        let move = try #require(quote.extendedMove)
+        #expect(move.phase == .preMarket)
+        #expect(abs(move.fraction - 0.03) < 1e-12)
     }
 }
 
@@ -101,7 +145,7 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
 
     @Test func summaryReadsDirectionAndMarketState() throws {
         let quote = try parseFixture("gspc-1d")
-        let summary = Format.summary(quote, open: false, stale: false)
+        let summary = Format.summary(quote, phase: .closed, stale: false)
         #expect(summary.hasPrefix("S&P 500 "))
         #expect(summary.hasSuffix(", down 0.25% today, market closed"))
     }

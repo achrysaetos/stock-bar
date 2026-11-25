@@ -37,4 +37,21 @@ import Testing
     @Test func flatLineAtZeroPreviousCloseStaysCentered() {
         #expect(Sparkline.normalized(points: [0, 0], previousClose: 0) == [0.5, 0.5])
     }
+
+    @Test func extendedSegmentsJoinTheRegularSession() {
+        let segments = Sparkline.segments(count: 10, preCount: 3, postCount: 2)
+        #expect(segments.map(\.indices) == [0...3, 3...7, 7...9])
+        #expect(segments.map(\.isRegular) == [false, true, false])
+    }
+
+    @Test func regularOnlyLineIsOneSegment() {
+        let segments = Sparkline.segments(count: 5, preCount: 0, postCount: 0)
+        #expect(segments.map(\.indices) == [0...4])
+    }
+
+    @Test func preMarketOnlyLineIsOneFaintSegment() {
+        let segments = Sparkline.segments(count: 4, preCount: 4, postCount: 0)
+        #expect(segments.map(\.indices) == [0...3])
+        #expect(segments.map(\.isRegular) == [false])
+    }
 }

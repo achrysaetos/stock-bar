@@ -15,6 +15,8 @@ enum StatusImage {
     /// diff-bar's removed and added colors, so the bars read as one set.
     static let fallingColor = NSColor(srgbRed: 0.80, green: 0.47, blue: 0.38, alpha: 0.85)
     static let risingColor = NSColor(srgbRed: 0.58, green: 0.69, blue: 0.45, alpha: 0.85)
+    /// Pre-market and after-hours stretches of the line are drawn fainter than the regular session.
+    static let extendedAlpha: CGFloat = 0.4
 
     static func image(for quote: Quote) -> NSImage {
         let rising = quote.change >= 0
@@ -42,16 +44,18 @@ enum StatusImage {
             let step = (lineLength - 2 * inset) / CGFloat(line.count - 1)
             let bottom: CGFloat = 3
             let span: CGFloat = 16
-            let path = NSBezierPath()
-            for (index, value) in line.enumerated() {
-                let point = NSPoint(x: left + CGFloat(index) * step, y: bottom + value * span)
-                index == 0 ? path.move(to: point) : path.line(to: point)
+            for (indices, isRegular) in Sparkline.segments(count: line.count, preCount: quote.preCount, postCount: quote.postCount) {
+                let path = NSBezierPath()
+                for index in indices {
+                    let point = NSPoint(x: left + CGFloat(index) * step, y: bottom + line[index] * span)
+                    index == indices.lowerBound ? path.move(to: point) : path.line(to: point)
+                }
+                path.lineWidth = lineWidth
+                path.lineCapStyle = .round
+                path.lineJoinStyle = .round
+                (isRegular ? trend : trend.withAlphaComponent(extendedAlpha)).setStroke()
+                path.stroke()
             }
-            path.lineWidth = lineWidth
-            path.lineCapStyle = .round
-            path.lineJoinStyle = .round
-            trend.setStroke()
-            path.stroke()
             return true
         }
     }

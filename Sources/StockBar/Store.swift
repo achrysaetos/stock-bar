@@ -11,7 +11,7 @@ struct Entry: Equatable, Sendable {
 
     func isStale(at now: Date) -> Bool {
         guard let quote, let fetchedAt else { return false }
-        return quote.isOpen(at: now) && now.timeIntervalSince(fetchedAt) > 5 * 60
+        return quote.isTrading(at: now) && now.timeIntervalSince(fetchedAt) > 5 * 60
     }
 }
 
@@ -120,12 +120,12 @@ final class Store {
         return Self.delay(after: Array(entries.values), rateLimited: rateLimited, now: now)
     }
 
-    /// One minute while any market is open (or before anything has loaded), 15 minutes when all are
-    /// closed, and 5 minutes after Yahoo rate-limits a request.
+    /// One minute while any market is trading, extended hours included (or before anything has
+    /// loaded), 15 minutes when all are closed, and 5 minutes after Yahoo rate-limits a request.
     nonisolated static func delay(after entries: [Entry], rateLimited: Bool, now: Date) -> Duration {
         if rateLimited { return .seconds(5 * 60) }
         let quotes = entries.compactMap(\.quote)
-        if quotes.isEmpty || quotes.contains(where: { $0.isOpen(at: now) }) { return .seconds(60) }
+        if quotes.isEmpty || quotes.contains(where: { $0.isTrading(at: now) }) { return .seconds(60) }
         return .seconds(15 * 60)
     }
 
