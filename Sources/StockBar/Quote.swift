@@ -15,6 +15,7 @@ struct Quote: Equatable, Sendable {
     let session: ClosedRange<Date>
     /// Pre-market open to after-hours close; nil for symbols without extended hours, such as indexes.
     var extendedHours: ClosedRange<Date>?
+    var fiftyTwoWeekHigh: Double?
 
     /// The latest trade: an extended-hours point when the day's newest point is one.
     var price: Double {
@@ -94,6 +95,7 @@ extension Quote {
             points: timed.map(\.1),
             session: Date(timeIntervalSince1970: regular.start)...Date(timeIntervalSince1970: regular.end)
         )
+        quote.fiftyTwoWeekHigh = meta.fiftyTwoWeekHigh
         if meta.hasPrePostMarketData == true, let pre = periods.pre, let post = periods.post, pre.start <= post.end {
             // The bar stamped at the closing bell belongs to the regular session.
             quote.preCount = timed.count { $0.0 < regular.start }
@@ -122,6 +124,7 @@ private struct ChartResponse: Decodable {
         let chartPreviousClose: Double?
         let previousClose: Double?
         let priceHint: Int?
+        let fiftyTwoWeekHigh: Double?
         let hasPrePostMarketData: Bool?
         let currentTradingPeriod: TradingPeriods
     }
@@ -171,6 +174,14 @@ enum Format {
     }
 
     /// `+1.20%` or `−0.25%` with a true minus sign. A change that rounds to zero reads `+0.00%`.
+    /// `8.4% below 52w high`, or `At 52w high` once the price reaches it.
+    static func belowHigh(price: Double, high: Double) -> String? {
+        guard high > 0 else { return nil }
+        let below = (1 - price / high) * 100
+        guard below >= 0.05 else { return "At 52w high" }
+        return String(format: "%.1f%% below 52w high", below)
+    }
+
     static func percent(_ fraction: Double) -> String {
         let hundredths = (fraction * 10_000).rounded()
         let digits = String(format: "%.2f", abs(hundredths) / 100)

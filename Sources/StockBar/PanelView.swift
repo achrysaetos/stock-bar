@@ -74,18 +74,14 @@ struct QuoteRow: View {
         .help(entry?.error?.message ?? quote?.name ?? symbol)
     }
 
-    private static let indexPublishers = ["^GSPC": "Standard & Poor's"]
-
     private func caption(quote: Quote?, now: Date) -> String? {
         if let error = entry?.error { return error.message }
         if let entry, entry.isStale(at: now), let fetchedAt = entry.fetchedAt {
             return "Last updated \(fetchedAt.formatted(date: .omitted, time: .shortened))"
         }
         if let move = quote?.extendedMove { return "\(move.phase.title) \(Format.percent(move.fraction))" }
-        guard let quote else { return nil }
-        guard quote.name == quote.label else { return quote.name }
-        // Yahoo's names for indexes are already the short form, so the subtitle spells out the publisher.
-        return Self.indexPublishers[quote.symbol] ?? quote.symbol
+        guard let quote, let high = quote.fiftyTwoWeekHigh else { return nil }
+        return Format.belowHigh(price: quote.price, high: high)
     }
 }
 

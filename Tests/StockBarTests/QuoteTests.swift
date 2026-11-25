@@ -136,6 +136,16 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         #expect(Format.price(149.3, decimals: 2, locale: us) == "149.30")
     }
 
+    @Test func distanceBelowTheFiftyTwoWeekHigh() throws {
+        let quote = try parseFixture("gspc-1d")
+        #expect(quote.fiftyTwoWeekHigh == 7844.52)
+        #expect(Format.belowHigh(price: quote.price, high: 7844.52) == "8.4% below 52w high")
+        #expect(Format.belowHigh(price: 100, high: 100) == "At 52w high")
+        #expect(Format.belowHigh(price: 101, high: 100) == "At 52w high")
+        #expect(Format.belowHigh(price: 50, high: 0) == nil)
+        #expect(try parseFixture("fund-no-points").fiftyTwoWeekHigh == nil)
+    }
+
     @Test func percentHasASignAndATrueMinus() {
         #expect(Format.percent(0.012) == "+1.20%")
         #expect(Format.percent(-0.0025) == "\u{2212}0.25%")
