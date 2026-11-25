@@ -40,7 +40,7 @@ struct QuoteRow: View {
     var body: some View {
         let quote = entry?.quote
         let now = Date.now
-        let trend: Color = (quote?.change ?? 0) < 0 ? .red : .green
+        let trend = Color(nsColor: (quote?.change ?? 0) < 0 ? StatusImage.fallingColor : StatusImage.risingColor)
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {

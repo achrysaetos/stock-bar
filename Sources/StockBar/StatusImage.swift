@@ -12,6 +12,9 @@ enum StatusImage {
     private static let labelFont = NSFont.systemFont(ofSize: 7, weight: .semibold)
     private static let priceFont = NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .medium)
     private static let percentFont = NSFont.monospacedDigitSystemFont(ofSize: 7.5, weight: .medium)
+    /// diff-bar's removed and added colors, so the bars read as one set.
+    static let fallingColor = NSColor(srgbRed: 0.80, green: 0.47, blue: 0.38, alpha: 0.85)
+    static let risingColor = NSColor(srgbRed: 0.58, green: 0.69, blue: 0.45, alpha: 0.85)
 
     static func image(for quote: Quote) -> NSImage {
         let rising = quote.change >= 0
@@ -27,7 +30,7 @@ enum StatusImage {
         return NSImage(size: NSSize(width: width, height: height), flipped: false) { _ in
             // Colors are made here, not above: deriving one (withAlphaComponent) outside drawing fixes it
             // to the app's appearance instead of the menu bar's.
-            let trend: NSColor = rising ? .systemGreen : .systemRed
+            let trend = rising ? risingColor : fallingColor
             let colors = [NSColor.labelColor.withAlphaComponent(0.65), .labelColor, trend]
             for ((text, font, y), color) in zip(rows, colors) {
                 (text as NSString).draw(at: NSPoint(x: 0, y: y), withAttributes: [.font: font, .foregroundColor: color])
