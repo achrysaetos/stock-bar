@@ -80,8 +80,9 @@ struct QuoteRow: View {
             return "Last updated \(fetchedAt.formatted(date: .omitted, time: .shortened))"
         }
         if let move = quote?.extendedMove { return "\(move.phase.title) \(Format.percent(move.fraction))" }
-        guard let quote, quote.name != quote.label else { return nil }
-        return quote.name
+        guard let quote else { return nil }
+        // Indexes go by name, so their ticker is the other half; everything else shows its full name.
+        return quote.name == quote.label ? quote.symbol : quote.name
     }
 }
 
