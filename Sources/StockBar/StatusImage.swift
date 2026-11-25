@@ -1,55 +1,54 @@
 import AppKit
 
-/// The pinned quote in two rows: label, price and percent change over the day's line, which spans
-/// exactly the width of the text above it. Drawn on demand, so label colors follow the menu bar's
+/// The pinned quote: label, price and percent change stacked in a column, beside the day's line
+/// drawn at nearly the full menu bar height. Drawn on demand, so label colors follow the menu bar's
 /// current appearance.
 @MainActor
 enum StatusImage {
     private static let height: CGFloat = 22
-    private static let gap: CGFloat = 5
-    private static let labelFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium)
-    private static let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+    private static let gap: CGFloat = 4
+    private static let lineLength: CGFloat = 36
     private static let lineWidth: CGFloat = 1.2
+    private static let labelFont = NSFont.systemFont(ofSize: 7, weight: .semibold)
+    private static let priceFont = NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .medium)
+    private static let percentFont = NSFont.monospacedDigitSystemFont(ofSize: 7.5, weight: .medium)
 
-    static func image(for quote: Quote, dimmed: Bool) -> NSImage {
-        let trend: NSColor = quote.change < 0 ? .systemRed : .systemGreen
-        let parts: [(String, NSFont, NSColor)] = [
-            (quote.label, labelFont, .labelColor),
-            (Format.price(quote.price, decimals: quote.decimals), valueFont, .labelColor),
-            (Format.percent(quote.changeFraction), valueFont, trend),
+    static func image(for quote: Quote) -> NSImage {
+        let rising = quote.change >= 0
+        let rows: [(String, NSFont, CGFloat)] = [
+            (quote.label, labelFont, 14),
+            (Format.price(quote.price, decimals: quote.decimals), priceFont, 6),
+            (Format.percent(quote.changeFraction), percentFont, -1),
         ]
-        let widths = parts.map { ($0.0 as NSString).size(withAttributes: [.font: $0.1]).width }
-        let width = ceil(widths.reduce(0, +) + gap * CGFloat(parts.count - 1))
+        let textWidth = ceil(rows.map { ($0.0 as NSString).size(withAttributes: [.font: $0.1]).width }.max() ?? 0)
+        let width = textWidth + gap + lineLength
         let line = Sparkline.normalized(points: quote.points, previousClose: quote.previousClose)
 
         return NSImage(size: NSSize(width: width, height: height), flipped: false) { _ in
-            let context = NSGraphicsContext.current?.cgContext
-            context?.saveGState()
-            if dimmed { context?.setAlpha(0.45) }
-
-            var x: CGFloat = 0
-            for ((text, font, color), textWidth) in zip(parts, widths) {
-                (text as NSString).draw(at: NSPoint(x: x, y: 8.5), withAttributes: [.font: font, .foregroundColor: color])
-                x += textWidth + gap
+            // Colors are made here, not above: deriving one (withAlphaComponent) outside drawing fixes it
+            // to the app's appearance instead of the menu bar's.
+            let trend: NSColor = rising ? .systemGreen : .systemRed
+            let colors = [NSColor.labelColor.withAlphaComponent(0.65), .labelColor, trend]
+            for ((text, font, y), color) in zip(rows, colors) {
+                (text as NSString).draw(at: NSPoint(x: 0, y: y), withAttributes: [.font: font, .foregroundColor: color])
             }
-
-            if line.count >= 2 {
-                // Inset by half the stroke so the round caps land inside the image.
-                let inset = lineWidth / 2
-                let step = (width - 2 * inset) / CGFloat(line.count - 1)
-                let path = NSBezierPath()
-                for (index, value) in line.enumerated() {
-                    let point = NSPoint(x: inset + CGFloat(index) * step, y: 1.5 + value * 5)
-                    index == 0 ? path.move(to: point) : path.line(to: point)
-                }
-                path.lineWidth = lineWidth
-                path.lineCapStyle = .round
-                path.lineJoinStyle = .round
-                trend.setStroke()
-                path.stroke()
+            guard line.count >= 2 else { return true }
+            // Inset by half the stroke so the round caps land inside the image.
+            let inset = lineWidth / 2
+            let left = textWidth + gap + inset
+            let step = (lineLength - 2 * inset) / CGFloat(line.count - 1)
+            let bottom: CGFloat = 3
+            let span: CGFloat = 16
+            let path = NSBezierPath()
+            for (index, value) in line.enumerated() {
+                let point = NSPoint(x: left + CGFloat(index) * step, y: bottom + value * span)
+                index == 0 ? path.move(to: point) : path.line(to: point)
             }
-
-            context?.restoreGState()
+            path.lineWidth = lineWidth
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            trend.setStroke()
+            path.stroke()
             return true
         }
     }

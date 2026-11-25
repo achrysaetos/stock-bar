@@ -51,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 let now = Date.now
                 let open = quote.isOpen(at: now)
                 let stale = entry.isStale(at: now)
-                let image = StatusImage.image(for: quote, dimmed: !open || stale)
+                let image = StatusImage.image(for: quote)
                 let summary = Format.summary(quote, open: open, stale: stale)
                 image.accessibilityDescription = summary
                 button.title = ""

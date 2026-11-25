@@ -1,6 +1,6 @@
 # Stock Bar
 
-Stock Bar is a macOS menu bar app that shows one quote in the menu bar and a short watchlist in a popover. The menu bar item has two rows. The top row shows the label, the price, and the day's percent change. The bottom row shows the day's price line in green or red. The item is dimmed when the market is closed or when the quote is more than 5 minutes old during market hours.
+Stock Bar is a macOS menu bar app that shows one quote in the menu bar and a short watchlist in a popover. The menu bar item stacks the label, the price, and the day's percent change in a column, next to the day's price line in green or red.
 
 Click the item to open the watchlist. Each row shows the day's line, the price, and the percent change. Drag rows to reorder them. Right-click a row to show it in the menu bar or to remove it. Type a symbol in the field at the bottom and press Return to add it. Stock Bar adds the symbol only after Yahoo Finance returns a quote for it. Right-click the menu bar item for Refresh, Open at Login, and Quit.
 
