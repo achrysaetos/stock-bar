@@ -48,7 +48,7 @@ struct QuoteRow: View {
                     Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
-            .frame(width: 120, alignment: .leading)
+            .frame(width: 126, alignment: .leading)
 
             if let quote {
                 let points = Sparkline.layout(quote)
@@ -82,16 +82,16 @@ struct QuoteRow: View {
     }
 
     private func caption(quote: Quote?, now: Date) -> String? {
-        if let error = entry?.error { return error.message }
+        if let error = entry?.error { return error.caption }
         if let entry, entry.isStale(at: now), let fetchedAt = entry.fetchedAt {
-            return "Last updated \(fetchedAt.formatted(date: .omitted, time: .shortened))"
+            return "Updated \(fetchedAt.formatted(date: .omitted, time: .shortened))"
         }
         guard let quote else { return nil }
         // Outside regular hours the right side shows the latest trade, so the caption holds the close.
         // Before the open the day's change is zero, so it's left out.
         if let trade = quote.extendedTrade {
             let close = "Close \(Format.price(quote.price, decimals: quote.decimals))"
-            return trade.phase == .afterHours ? "\(close) \(Format.percent(quote.changeFraction))" : close
+            return trade.phase == .afterHours ? "\(close) (\(Format.percent(quote.changeFraction)))" : close
         }
         guard let high = quote.fiftyTwoWeekHigh else { return nil }
         return Format.belowHigh(price: quote.price, high: high)

@@ -95,6 +95,17 @@ enum QuoteError: Error, Equatable, Sendable {
         case .http(let status): "Yahoo Finance returned HTTP \(status)."
         }
     }
+
+    /// Short enough for a watchlist row's caption. The row's tooltip shows the full message.
+    var caption: String {
+        switch self {
+        case .notFound: "Symbol not found"
+        case .rateLimited: "Rate limited"
+        case .unreachable: "Can't reach Yahoo"
+        case .unreadable: "Unreadable data"
+        case .http(let status): "HTTP \(status)"
+        }
+    }
 }
 
 extension Quote {
