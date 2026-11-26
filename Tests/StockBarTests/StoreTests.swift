@@ -86,6 +86,33 @@ private func makeStore(
         #expect(delay == .seconds(300))
     }
 
+    @Test func refreshDoesNotCutTheRateLimitHoldShort() async throws {
+        let calls = Calls()
+        let (store, _) = makeStore(symbols: ["A"], fetch: { _ throws(QuoteError) in
+            calls.count += 1
+            throw .rateLimited
+        })
+        store.start()
+        try await waitUntil { calls.count == 1 && store.isRateLimited }
+        store.refresh()
+        store.refresh(ifOlderThan: 0)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(calls.count == 1)
+    }
+
+    @Test func refreshEndsAnOrdinaryWait() async throws {
+        let calls = Calls()
+        let (store, _) = makeStore(symbols: ["A"], fetch: { symbol throws(QuoteError) in
+            calls.count += 1
+            return quote(symbol)
+        })
+        store.start()
+        try await waitUntil { calls.count == 1 }
+        try await Task.sleep(for: .milliseconds(50))
+        store.refresh()
+        try await waitUntil { calls.count == 2 }
+    }
+
     @Test func successClearsTheErrorAndFailuresDontCountAsUpdates() async {
         let failing = Failing()
         let (store, _) = makeStore(symbols: ["A"], fetch: { symbol throws(QuoteError) in
@@ -108,6 +135,16 @@ private func makeStore(
 
 private final class Failing: @unchecked Sendable {
     var on = false
+}
+
+/// Counts fetches. Each test's store fetches one symbol, so the count is never written concurrently.
+private final class Calls: @unchecked Sendable {
+    var count = 0
+}
+
+@MainActor private func waitUntil(_ condition: () -> Bool) async throws {
+    for _ in 0..<200 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(condition())
 }
 
 @Suite struct ScheduleTests {
@@ -155,6 +192,10 @@ private final class Failing: @unchecked Sendable {
         #expect(Store.delay(after: [offline], now: now) == .seconds(60))
     }
 
+    @Test func onlyInvalidSymbolsPollAsIfClosed() {
+        #expect(Store.delay(after: [Entry(error: .notFound), Entry(error: .unreadable)], now: now) == .seconds(900))
+    }
+
     @Test func missingSymbolDoesNotSpeedUpPolling() {
         #expect(Store.delay(after: [entry(open: false), Entry(error: .notFound)], now: now) == .seconds(900))
     }
@@ -171,20 +212,21 @@ private final class Failing: @unchecked Sendable {
         #expect(crypto.isTrading(at: now.addingTimeInterval(86_370)))
     }
 
-    @Test func staleAfterFiveMinutesWhileOpen() {
+    @Test func staleAfterSixMinutesWhileOpen() {
         var open = entry(open: true)
-        open.fetchedAt = now.addingTimeInterval(-299)
+        // Past the 5-minute rate-limit hold, so healthy symbols don't flash dashes just before its retry.
+        open.fetchedAt = now.addingTimeInterval(-359)
         #expect(!open.isStale(at: now))
-        open.fetchedAt = now.addingTimeInterval(-301)
+        open.fetchedAt = now.addingTimeInterval(-361)
         #expect(open.isStale(at: now))
     }
 
-    @Test func staleAfterFiveMinutesDuringAfterHours() {
+    @Test func staleAfterSixMinutesDuringAfterHours() {
         let afterHours = quote("A", hours: TradingHours(
             regular: now.addingTimeInterval(-7200)...now.addingTimeInterval(-3600),
             extended: now.addingTimeInterval(-9000)...now.addingTimeInterval(3600)
         ))
-        #expect(Entry(quote: afterHours, fetchedAt: now.addingTimeInterval(-301)).isStale(at: now))
+        #expect(Entry(quote: afterHours, fetchedAt: now.addingTimeInterval(-361)).isStale(at: now))
     }
 
     @Test func staleAfterTwentyMinutesWhileClosed() {

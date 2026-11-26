@@ -9,13 +9,14 @@ struct Entry: Equatable, Sendable {
     /// The last successful fetch.
     var fetchedAt: Date?
 
-    /// Old enough that the numbers may no longer be right: 5 minutes while the market trades, or 20
-    /// minutes otherwise. Closed markets are fetched every 15 minutes, so 20 means fetches are failing,
-    /// and a quote from a past day can't tell whether a new session has started.
+    /// Old enough that the numbers may no longer be right: 6 minutes while the market trades, or 20
+    /// minutes otherwise. Each is longer than the longest normal wait between fetches (the 5-minute
+    /// rate-limit hold, the 15-minute closed poll), so only failing fetches reach it, and a quote from a
+    /// past day can't tell whether a new session has started.
     func isStale(at now: Date) -> Bool {
         guard let quote, let fetchedAt else { return false }
         let age = now.timeIntervalSince(fetchedAt)
-        return age > (quote.isTrading(at: now) ? 5 : 20) * 60
+        return age > (quote.isTrading(at: now) ? 6 : 20) * 60
     }
 }
 
@@ -40,7 +41,6 @@ final class Store {
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var sleeper: Task<Void, Never>?
     @ObservationIgnored private var clock: Task<Void, Never>?
-    @ObservationIgnored private var rateLimitedUntil = Date.distantPast
 
     init(defaults: UserDefaults = .standard, fetch: @escaping Fetch = Yahoo.fetch) {
         self.defaults = defaults
@@ -83,9 +83,12 @@ final class Store {
     /// refresh, so overlapping calls never start a second round. After Yahoo rate-limits a request, the
     /// 5-minute wait holds.
     func refresh() {
-        guard Date.now >= rateLimitedUntil else { return }
+        guard !isRateLimited else { return }
         sleeper?.cancel()
     }
+
+    /// Set from the latest round's results until the next round, which comes after the 5-minute hold.
+    var isRateLimited: Bool { entries.values.contains { $0.error == .rateLimited } }
 
     /// The newest successful fetch, for the footer. A round where every fetch failed doesn't count.
     var lastUpdate: Date? { entries.values.compactMap(\.fetchedAt).max() }
@@ -125,21 +128,18 @@ final class Store {
         }
         lastRound = now
         self.now = now
-        if entries.values.contains(where: { $0.error == .rateLimited }) {
-            rateLimitedUntil = now.addingTimeInterval(5 * 60)
-        }
         return Self.delay(after: Array(entries.values), now: now)
     }
 
     /// Each entry holds its latest fetch's error, so the round's outcome is read from the entries:
     /// 5 minutes after Yahoo rate-limits a request; 1 minute after a network or server error, or while
     /// any market trades, extended hours included, or before anything has loaded; otherwise 15 minutes,
-    /// or less when a market opens sooner.
+    /// or less when a market opens sooner. A list of only invalid symbols counts as closed.
     nonisolated static func delay(after entries: [Entry], now: Date) -> Duration {
         if entries.contains(where: { $0.error == .rateLimited }) { return .seconds(5 * 60) }
         if entries.contains(where: { $0.error?.isTransient == true }) { return .seconds(60) }
         let quotes = entries.compactMap(\.quote)
-        if quotes.isEmpty || quotes.contains(where: { $0.isTrading(at: now) }) { return .seconds(60) }
+        if entries.isEmpty || quotes.contains(where: { $0.isTrading(at: now) }) { return .seconds(60) }
         let untilOpen = quotes.compactMap { $0.current.nextOpen(after: now)?.timeIntervalSince(now) }.min()
         return .seconds(min(15 * 60, max(1, untilOpen ?? .infinity)))
     }
