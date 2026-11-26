@@ -82,6 +82,25 @@ private func makeStore(
         #expect(store.entries["A"]?.error == .rateLimited)
         #expect(delay == .seconds(300))
     }
+
+    @Test func successClearsTheErrorAndFailuresDontCountAsUpdates() async {
+        let failing = Failing()
+        let (store, _) = makeStore(symbols: ["A"], fetch: { symbol throws(QuoteError) in
+            if failing.on { throw .unreachable }
+            return quote(symbol)
+        })
+        failing.on = true
+        await store.fetchRound()
+        #expect(store.lastUpdate == nil)
+        failing.on = false
+        await store.fetchRound()
+        let updated = store.lastUpdate
+        #expect(store.entries["A"]?.error == nil)
+        #expect(updated != nil)
+        failing.on = true
+        await store.fetchRound()
+        #expect(store.lastUpdate == updated)
+    }
 }
 
 private final class Failing: @unchecked Sendable {
@@ -102,30 +121,67 @@ private final class Failing: @unchecked Sendable {
             extended: now.addingTimeInterval(-9000)...now.addingTimeInterval(3600)
         ))
         let entry = Entry(quote: afterHours, error: nil, fetchedAt: now)
-        #expect(Store.delay(after: [entry], rateLimited: false, now: now) == .seconds(60))
+        #expect(Store.delay(after: [entry], now: now) == .seconds(60))
     }
 
     @Test func pollsEveryMinuteWhileAnyMarketIsOpen() {
-        #expect(Store.delay(after: [entry(open: false), entry(open: true)], rateLimited: false, now: now) == .seconds(60))
+        #expect(Store.delay(after: [entry(open: false), entry(open: true)], now: now) == .seconds(60))
     }
 
     @Test func pollsEveryMinuteUntilSomethingLoads() {
-        #expect(Store.delay(after: [Entry(error: .unreachable)], rateLimited: false, now: now) == .seconds(60))
+        #expect(Store.delay(after: [Entry(error: .unreachable)], now: now) == .seconds(60))
     }
 
     @Test func pollsEvery15MinutesWhenAllMarketsAreClosed() {
-        #expect(Store.delay(after: [entry(open: false)], rateLimited: false, now: now) == .seconds(900))
+        #expect(Store.delay(after: [entry(open: false)], now: now) == .seconds(900))
     }
 
     @Test func backsOffAfterRateLimiting() {
-        #expect(Store.delay(after: [entry(open: true)], rateLimited: true, now: now) == .seconds(300))
+        var limited = entry(open: true)
+        limited.error = .rateLimited
+        #expect(Store.delay(after: [entry(open: true), limited], now: now) == .seconds(300))
+    }
+
+    @Test func retriesInAMinuteAfterANetworkErrorEvenWhenClosed() {
+        // After waking, the first round often fails before Wi-Fi is back, and yesterday's quotes say
+        // closed; waiting 15 minutes would leave dashes up into the trading day.
+        var offline = entry(open: false)
+        offline.error = .unreachable
+        #expect(Store.delay(after: [offline], now: now) == .seconds(60))
+        offline.error = .http(503)
+        #expect(Store.delay(after: [offline], now: now) == .seconds(60))
+    }
+
+    @Test func missingSymbolDoesNotSpeedUpPolling() {
+        #expect(Store.delay(after: [entry(open: false), Entry(error: .notFound)], now: now) == .seconds(900))
+    }
+
+    @Test func closedWaitEndsAtTheNextOpen() {
+        let opensSoon = quote("A", hours: TradingHours(regular: now.addingTimeInterval(600)...now.addingTimeInterval(9000)))
+        #expect(Store.delay(after: [Entry(quote: opensSoon, fetchedAt: now)], now: now) == .seconds(600))
+    }
+
+    @Test func aroundTheClockMarketsNeverClose() {
+        // BTC's day runs 00:00 to 23:59 UTC; the minute between must not count as closed.
+        let day = now...now.addingTimeInterval(86_340)
+        let crypto = quote("BTC-USD", hours: TradingHours(regular: day))
+        #expect(crypto.isTrading(at: now.addingTimeInterval(86_370)))
     }
 
     @Test func staleAfterFiveMinutesWhileOpen() {
         var open = entry(open: true)
-        #expect(!open.isStale(at: now.addingTimeInterval(59)))
+        open.fetchedAt = now.addingTimeInterval(-299)
+        #expect(!open.isStale(at: now))
         open.fetchedAt = now.addingTimeInterval(-301)
         #expect(open.isStale(at: now))
+    }
+
+    @Test func staleAfterFiveMinutesDuringAfterHours() {
+        let afterHours = quote("A", hours: TradingHours(
+            regular: now.addingTimeInterval(-7200)...now.addingTimeInterval(-3600),
+            extended: now.addingTimeInterval(-9000)...now.addingTimeInterval(3600)
+        ))
+        #expect(Entry(quote: afterHours, fetchedAt: now.addingTimeInterval(-301)).isStale(at: now))
     }
 
     @Test func staleAfterTwentyMinutesWhileClosed() {

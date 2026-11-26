@@ -30,7 +30,7 @@ defaults write local.StockBar pinned '^GSPC'
 ```
 
 - `symbols`: the watchlist in display order. The default is `^GSPC`, `SCHD`, `SCHG`, `NVDA`.
-- `pinned`: the symbol shown in the menu bar. It must be in `symbols`. If it is not, Stock Bar shows the first symbol.
+- `pinned`: the symbol shown in the menu bar. It must be in `symbols`. If it is not, or is unset, Stock Bar shows the first symbol.
 
 Use Yahoo Finance symbols: `^GSPC` for the S&P 500, `BTC-USD` for Bitcoin, `BRK-B` for Berkshire Hathaway class B.
 
@@ -39,8 +39,9 @@ Use Yahoo Finance symbols: `^GSPC` for the S&P 500, `BTC-USD` for Bitcoin, `BRK-
 Stock Bar reads the unofficial Yahoo Finance chart endpoint (`query1.finance.yahoo.com/v8/finance/chart`). It has no API key, no published terms for this use, and no guarantee that it keeps working.
 
 - Quotes can be delayed. Yahoo sets the delay per exchange, often 15 minutes.
-- Stock Bar fetches every symbol once a minute while any market in the list is trading, pre-market and after-hours included, and every 15 minutes when all are closed.
-- If Yahoo answers with HTTP 429 (rate limited), Stock Bar keeps the last numbers and waits 5 minutes.
+- Stock Bar fetches every symbol once a minute while any market in the list is trading, pre-market and after-hours included, and every 15 minutes when all are closed, or sooner when a market opens before then.
+- After a network or server error, Stock Bar tries again in a minute. If Yahoo answers with HTTP 429 (rate limited), it keeps the last numbers and waits 5 minutes, and Refresh does nothing until then.
 - Numbers that are out of date show as dashes (—) in the menu bar and the watchlist, while the line stays. A quote is out of date when its last successful fetch is over 5 minutes old while its market trades, or over 20 minutes old otherwise, as after the Mac has been offline.
-- The market counts as open while the current time is inside Yahoo's regular trading period for that symbol, and as pre-market or after hours inside its extended periods. Holidays and early closes follow whatever Yahoo reports. Indexes such as `^GSPC` have no pre-market or after-hours trading.
+- The market counts as open while the current time is inside Yahoo's regular trading period for that symbol, and as pre-market or after hours inside its extended periods. Holidays and early closes follow whatever Yahoo reports. Indexes such as `^GSPC` have no pre-market or after-hours trading. Crypto and other around-the-clock markets never count as closed.
+- Overnight, Yahoo reports the next trading day's hours while still returning the last day's prices. Stock Bar places and labels each price by the day it is from, so the last day's line and after-hours trade stay until the new day's data arrives.
 - Mutual funds price once a day, so their rows have no line.

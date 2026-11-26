@@ -83,6 +83,8 @@ struct TradingHours: Equatable, Sendable {
     var span: ClosedRange<Date> { extended ?? regular }
 
     func phase(at date: Date) -> MarketPhase {
+        // Crypto and futures report a day that stops a minute short of the next one; they never close.
+        if regular.upperBound.timeIntervalSince(regular.lowerBound) >= 23.5 * 3600 { return .open }
         if regular.contains(date) { return .open }
         guard let extended, extended.contains(date) else { return .closed }
         return date < regular.lowerBound ? .preMarket : .afterHours
@@ -125,6 +127,15 @@ enum QuoteError: Error, Equatable, Sendable {
         case .unreachable: "Couldn't reach Yahoo Finance."
         case .unreadable: "Yahoo Finance returned data Stock Bar couldn't read."
         case .http(let status): "Yahoo Finance returned HTTP \(status)."
+        }
+    }
+
+    /// Worth retrying soon: the network or Yahoo's servers may be back in a minute. A missing symbol
+    /// or unreadable data won't be.
+    var isTransient: Bool {
+        switch self {
+        case .unreachable, .http: true
+        case .notFound, .rateLimited, .unreadable: false
         }
     }
 
@@ -244,23 +255,36 @@ enum Yahoo {
         guard let path = symbol.addingPercentEncoding(withAllowedCharacters: allowed),
               let url = URL(string: "https://query1.finance.yahoo.com/v8/finance/chart/\(path)?range=1d&interval=5m&includePrePost=true")
         else { throw .notFound }
-        var request = URLRequest(url: url, timeoutInterval: 20)
+        var request = URLRequest(url: url)
         // Yahoo answers some non-browser user agents, such as curl's, with 429.
         request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await URLSession.shared.data(for: request)
+            (data, response) = try await session.data(for: request)
         } catch {
             throw .unreachable
         }
-        switch (response as? HTTPURLResponse)?.statusCode {
+        guard let status = (response as? HTTPURLResponse)?.statusCode else { throw .unreachable }
+        switch status {
         case 200: return try Quote.parse(data)
         case 404: throw .notFound
         case 429: throw .rateLimited
-        case let status: throw .http(status ?? 0)
+        default: throw .http(status)
         }
     }
+
+    /// No cache: Yahoo allows 30 seconds of caching, which would let Refresh return an old quote as
+    /// fresh. The resource timeout caps a response that trickles in, which the per-request timeout,
+    /// reset by each byte, doesn't.
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.timeoutIntervalForRequest = 20
+        configuration.timeoutIntervalForResource = 30
+        return URLSession(configuration: configuration)
+    }()
 }
 
 enum Format {

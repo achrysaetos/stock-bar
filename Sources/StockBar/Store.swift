@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// What Stock Bar knows about one symbol. A quote can outlive later failed fetches, so old numbers
-/// stay on screen, dimmed, next to the error.
+/// What Stock Bar knows about one symbol. A quote outlives later failed fetches, so the line stays on
+/// screen next to the error, and the numbers stay until they go out of date.
 struct Entry: Equatable, Sendable {
     var quote: Quote?
     var error: QuoteError?
@@ -31,11 +31,16 @@ final class Store {
     private(set) var entries: [String: Entry] = [:]
     private(set) var lastRound: Date?
     private(set) var isRefreshing = false
+    /// The time views judge staleness and market hours by. It ticks every 30 seconds, so both change
+    /// on screen between fetch rounds.
+    private(set) var now = Date.now
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let fetch: Fetch
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var sleeper: Task<Void, Never>?
+    @ObservationIgnored private var clock: Task<Void, Never>?
+    @ObservationIgnored private var rateLimitedUntil = Date.distantPast
 
     init(defaults: UserDefaults = .standard, fetch: @escaping Fetch = Yahoo.fetch) {
         self.defaults = defaults
@@ -46,33 +51,44 @@ final class Store {
             saved.append(symbol)
         }
         let symbols = saved.isEmpty ? Self.defaultSymbols : saved
-        let savedPin = defaults.string(forKey: "pinned").map(Self.normalize) ?? "^GSPC"
+        let savedPin = defaults.string(forKey: "pinned").map(Self.normalize)
         self.symbols = symbols
-        pinned = symbols.contains(savedPin) ? savedPin : symbols[0]
+        pinned = savedPin.flatMap { symbols.contains($0) ? $0 : nil } ?? symbols[0]
     }
 
-    static func normalize(_ input: String) -> String {
+    private static func normalize(_ input: String) -> String {
         input.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
     }
 
     // MARK: Polling
 
-    /// Starts the one polling loop. Calling it again does nothing.
+    /// Starts the one polling loop and the clock. Calling it again does nothing.
     func start() {
         guard loop == nil else { return }
         loop = Task {
-            while !Task.isCancelled {
+            while true {
                 let delay = await fetchRound()
                 await pause(for: delay)
+            }
+        }
+        clock = Task {
+            while true {
+                try? await Task.sleep(for: .seconds(30))
+                now = .now
             }
         }
     }
 
     /// Ends the current wait so the next round starts now. A round already running counts as the
-    /// refresh, so overlapping calls never start a second round.
+    /// refresh, so overlapping calls never start a second round. After Yahoo rate-limits a request, the
+    /// 5-minute wait holds.
     func refresh() {
+        guard Date.now >= rateLimitedUntil else { return }
         sleeper?.cancel()
     }
+
+    /// The newest successful fetch, for the footer. A round where every fetch failed doesn't count.
+    var lastUpdate: Date? { entries.values.compactMap(\.fetchedAt).max() }
 
     func refresh(ifOlderThan seconds: TimeInterval) {
         if let lastRound, Date.now.timeIntervalSince(lastRound) < seconds { return }
@@ -108,17 +124,24 @@ final class Store {
             }
         }
         lastRound = now
-        let rateLimited = results.contains { $0.1 == .failure(.rateLimited) }
-        return Self.delay(after: Array(entries.values), rateLimited: rateLimited, now: now)
+        self.now = now
+        if entries.values.contains(where: { $0.error == .rateLimited }) {
+            rateLimitedUntil = now.addingTimeInterval(5 * 60)
+        }
+        return Self.delay(after: Array(entries.values), now: now)
     }
 
-    /// One minute while any market is trading, extended hours included (or before anything has
-    /// loaded), 15 minutes when all are closed, and 5 minutes after Yahoo rate-limits a request.
-    nonisolated static func delay(after entries: [Entry], rateLimited: Bool, now: Date) -> Duration {
-        if rateLimited { return .seconds(5 * 60) }
+    /// Each entry holds its latest fetch's error, so the round's outcome is read from the entries:
+    /// 5 minutes after Yahoo rate-limits a request; 1 minute after a network or server error, or while
+    /// any market trades, extended hours included, or before anything has loaded; otherwise 15 minutes,
+    /// or less when a market opens sooner.
+    nonisolated static func delay(after entries: [Entry], now: Date) -> Duration {
+        if entries.contains(where: { $0.error == .rateLimited }) { return .seconds(5 * 60) }
+        if entries.contains(where: { $0.error?.isTransient == true }) { return .seconds(60) }
         let quotes = entries.compactMap(\.quote)
         if quotes.isEmpty || quotes.contains(where: { $0.isTrading(at: now) }) { return .seconds(60) }
-        return .seconds(15 * 60)
+        let untilOpen = quotes.compactMap { $0.current.nextOpen(after: now)?.timeIntervalSince(now) }.min()
+        return .seconds(min(15 * 60, max(1, untilOpen ?? .infinity)))
     }
 
     private func pause(for delay: Duration) async {

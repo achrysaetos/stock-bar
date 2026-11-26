@@ -40,15 +40,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         store.start()
     }
 
-    /// Redraws whenever a store property read here changes. Each fetch round writes `lastRound`, so
-    /// staleness and market hours are rechecked at least that often.
+    /// Redraws whenever a store property read here changes, including the store's clock, so staleness
+    /// and market hours are rechecked between fetch rounds.
     private func renderStatusItem() {
         withObservationTracking {
             guard let button = statusItem.button else { return }
-            _ = store.lastRound
+            let now = store.now
             let entry = store.entries[store.pinned]
             if let entry, let quote = entry.quote {
-                let now = Date.now
                 let stale = entry.isStale(at: now)
                 let image = StatusImage.image(for: quote, stale: stale)
                 let summary = Format.summary(quote, phase: quote.phase(at: now), stale: stale)

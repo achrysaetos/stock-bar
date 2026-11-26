@@ -55,13 +55,13 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         #expect(quote.name == "NVIDIA Corporation")
     }
 
-    @Test func cryptoSessionIsTheUTCDay() throws {
+    @Test func cryptoDayIsTheUTCDayAndNeverCloses() throws {
         let quote = try parseFixture("btc-1d")
         #expect(quote.day.regular == date(1_795_564_800)...date(1_795_651_140))
         #expect(quote.points.count == 269)
         #expect(quote.isTrading(at: date(1_795_564_800 + 3 * 3600)))
-        #expect(!quote.isTrading(at: date(1_795_651_141)))
-        #expect(!quote.isTrading(at: date(1_795_564_799)))
+        // The day ends at 23:59 UTC, but crypto trades through the gap.
+        #expect(quote.isTrading(at: date(1_795_651_170)))
     }
 
     @Test func fundWithoutIntradayPointsIsStillAQuote() throws {

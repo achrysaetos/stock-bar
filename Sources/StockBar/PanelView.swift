@@ -8,7 +8,7 @@ struct PanelView: View {
         VStack(spacing: 0) {
             List {
                 ForEach(store.symbols, id: \.self) { symbol in
-                    QuoteRow(symbol: symbol, entry: store.entries[symbol])
+                    QuoteRow(symbol: symbol, entry: store.entries[symbol], now: store.now)
                         .frame(height: rowHeight - 8)
                         .listRowInsets(EdgeInsets(top: 4, leading: 10, bottom: 4, trailing: 10))
                         .contextMenu {
@@ -33,10 +33,10 @@ struct PanelView: View {
 struct QuoteRow: View {
     let symbol: String
     let entry: Entry?
+    let now: Date
 
     var body: some View {
         let quote = entry?.quote
-        let now = Date.now
         let stale = entry?.isStale(at: now) == true
         let headline = quote?.headline
         HStack(spacing: 10) {
@@ -107,10 +107,10 @@ struct Footer: View {
     private var status: String {
         var parts: [String] = []
         if let quote = store.entries[store.pinned]?.quote {
-            parts.append(quote.phase(at: .now).title)
+            parts.append(quote.phase(at: store.now).title)
         }
-        if let lastRound = store.lastRound {
-            parts.append("Updated \(lastRound.formatted(date: .omitted, time: .shortened))")
+        if let lastUpdate = store.lastUpdate {
+            parts.append("Updated \(lastUpdate.formatted(date: .omitted, time: .shortened))")
         }
         return parts.joined(separator: " · ")
     }
