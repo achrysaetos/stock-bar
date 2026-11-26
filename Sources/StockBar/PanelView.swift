@@ -54,6 +54,8 @@ struct QuoteRow: View {
                 let points = Sparkline.layout(quote)
                 let style = StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round)
                 ZStack {
+                    BaselineShape(y: Sparkline.baseline(quote))
+                        .stroke(.primary.opacity(StatusImage.baselineAlpha), style: StrokeStyle(lineWidth: 0.5, dash: StatusImage.baselineDash))
                     ForEach(Sparkline.segments(count: points.count, preCount: quote.preCount, postCount: quote.postCount), id: \.indices) { segment in
                         SparklineShape(points: points, indices: segment.indices)
                             .stroke(lineTrend.opacity(segment.isRegular ? 1 : StatusImage.extendedAlpha), style: style)
