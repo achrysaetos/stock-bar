@@ -292,12 +292,12 @@ enum Format {
         value.formatted(.number.precision(.fractionLength(decimals)).grouping(.automatic).locale(locale))
     }
 
-    /// `8.4% below 1y high`, or `At 1y high` once the price reaches it.
+    /// `8.4% below high`, or `At high` once the price reaches it.
     static func belowHigh(price: Double, high: Double) -> String? {
         guard high > 0 else { return nil }
         let below = (1 - price / high) * 100
-        guard below >= 0.05 else { return "At 1y high" }
-        return String(format: "%.1f%% below 1y high", below)
+        guard below >= 0.05 else { return "At high" }
+        return String(format: "%.1f%% below high", below)
     }
 
     /// `+1.20%` or `−0.25%` with a true minus sign. A change that rounds to zero reads `+0.00%`.

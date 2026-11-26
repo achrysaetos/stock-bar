@@ -219,7 +219,7 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
 
     @Test func captionShowsTheDistanceBelowTheHighDuringTheSession() throws {
         let entry = Entry(quote: try parseFixture("gspc-1d"), fetchedAt: .now)
-        #expect(Format.caption(entry, stale: false)?.hasSuffix("below 1y high") == true)
+        #expect(Format.caption(entry, stale: false)?.hasSuffix("below high") == true)
     }
 
     @Test func captionPrefersTheErrorThenTheLastUpdate() throws {
@@ -240,9 +240,9 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
     @Test func distanceBelowTheFiftyTwoWeekHigh() throws {
         let quote = try parseFixture("gspc-1d")
         #expect(quote.fiftyTwoWeekHigh == 7844.52)
-        #expect(Format.belowHigh(price: quote.price, high: 7844.52) == "8.4% below 1y high")
-        #expect(Format.belowHigh(price: 100, high: 100) == "At 1y high")
-        #expect(Format.belowHigh(price: 101, high: 100) == "At 1y high")
+        #expect(Format.belowHigh(price: quote.price, high: 7844.52) == "8.4% below high")
+        #expect(Format.belowHigh(price: 100, high: 100) == "At high")
+        #expect(Format.belowHigh(price: 101, high: 100) == "At high")
         #expect(Format.belowHigh(price: 50, high: 0) == nil)
         #expect(try parseFixture("fund-no-points").fiftyTwoWeekHigh == nil)
     }
