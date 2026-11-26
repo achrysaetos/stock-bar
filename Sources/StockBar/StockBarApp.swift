@@ -124,7 +124,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             switch service.status {
             case .enabled: try service.unregister()
             case .requiresApproval: SMAppService.openSystemSettingsLoginItems()
-            default: try service.register()
+            default:
+                try service.register()
+                if service.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
             }
         } catch {
             NSApp.activate()

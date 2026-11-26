@@ -247,9 +247,18 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
     @Test func captionPrefersTheErrorThenTheLastUpdate() throws {
         let fetchedAt = Date(timeIntervalSince1970: 1_795_640_400)
         var entry = Entry(quote: try parseFixture("nvda-prepost"), fetchedAt: fetchedAt)
-        #expect(Format.caption(entry, stale: true) == "Updated \(fetchedAt.formatted(date: .omitted, time: .shortened))")
+        #expect(Format.caption(entry, stale: true, now: fetchedAt) == "Updated \(fetchedAt.formatted(date: .omitted, time: .shortened))")
         entry.error = .unreachable
-        #expect(Format.caption(entry, stale: true) == "Can't reach Yahoo")
+        #expect(Format.caption(entry, stale: true, now: fetchedAt) == "Can't reach Yahoo")
+    }
+
+    @Test func updatedShowsTheDateOnceItIsNotToday() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        let friday = Date(timeIntervalSince1970: 1_795_640_400)
+        #expect(Format.updated(friday, now: friday.addingTimeInterval(3600), calendar: calendar).hasPrefix("Updated ")
+            && !Format.updated(friday, now: friday.addingTimeInterval(3600), calendar: calendar).contains("Nov"))
+        #expect(Format.updated(friday, now: friday.addingTimeInterval(3 * 86_400), calendar: calendar).contains("Nov"))
     }
 
     @Test func priceGroupsThousandsAndUsesPriceHintDecimals() {
@@ -308,6 +317,8 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
     @Test func afterHoursSummaryLeadsWithTheLatestTradeAndKeepsTheDay() throws {
         let quote = try parseFixture("nvda-prepost")
         let summary = Format.summary(quote, phase: .afterHours, stale: false)
-        #expect(summary == "NVDA 149.50 after hours, up 0.13% from the 149.30 close, down 3.91% today, after hours")
+        #expect(summary == "NVDA 149.50 after hours, up 0.13% from the 149.30 close, down 3.91% today")
+        let closed = Format.summary(quote, phase: .closed, stale: false)
+        #expect(closed == "NVDA 149.50 after hours, up 0.13% from the 149.30 close, down 3.91% today, market closed")
     }
 }

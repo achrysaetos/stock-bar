@@ -42,7 +42,7 @@ struct QuoteRow: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(quote?.label ?? symbol).fontWeight(.medium).lineLimit(1)
-                if let caption = entry.flatMap({ Format.caption($0, stale: stale) }) {
+                if let caption = entry.flatMap({ Format.caption($0, stale: stale, now: now) }) {
                     Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
@@ -110,7 +110,7 @@ struct Footer: View {
             parts.append(quote.phase(at: store.now).title)
         }
         if let lastUpdate = store.lastUpdate {
-            parts.append("Updated \(lastUpdate.formatted(date: .omitted, time: .shortened))")
+            parts.append(Format.updated(lastUpdate, now: store.now))
         }
         return parts.joined(separator: " · ")
     }

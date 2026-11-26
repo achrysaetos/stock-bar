@@ -339,17 +339,24 @@ enum Format {
     /// A watchlist row's caption: the error, the last update once the numbers are out of date, the
     /// close outside regular hours (with the day's change after hours; before the open it is zero), or
     /// the distance below the 52-week high.
-    static func caption(_ entry: Entry, stale: Bool) -> String? {
+    static func caption(_ entry: Entry, stale: Bool, now: Date = .now) -> String? {
         if let error = entry.error { return error.caption }
-        if stale, let fetchedAt = entry.fetchedAt {
-            return "Updated \(fetchedAt.formatted(date: .omitted, time: .shortened))"
-        }
+        if stale, let fetchedAt = entry.fetchedAt { return updated(fetchedAt, now: now) }
         guard let quote = entry.quote else { return nil }
         if let trade = quote.extendedTrade {
             let close = "Close \(price(quote.price, decimals: quote.decimals))"
             return trade.session == .afterHours ? "\(close) (\(percent(quote.changeFraction)))" : close
         }
         return quote.fiftyTwoWeekHigh.flatMap { belowHigh(price: quote.price, high: $0) }
+    }
+
+    /// "Updated 3:45 PM" today, or "Updated Nov 21" for an earlier day, so data from before a weekend
+    /// offline doesn't read as today's.
+    static func updated(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
+        let when = calendar.isDate(date, inSameDayAs: now)
+            ? date.formatted(date: .omitted, time: .shortened)
+            : date.formatted(.dateTime.month(.abbreviated).day())
+        return "Updated \(when)"
     }
 
     /// Stands in for a number too old to trust.
@@ -364,15 +371,17 @@ enum Format {
         }
         let day = move(quote.changeFraction) + " today"
         let close = price(quote.price, decimals: quote.decimals)
-        var text = "\(quote.label) "
+        var parts: [String]
         if let trade = quote.extendedTrade {
-            text += "\(price(trade.price, decimals: quote.decimals)) \(trade.session.title.lowercased()), "
-                + "\(move(trade.fraction)) from the \(close) close, "
-            if trade.session == .afterHours { text += day + ", " }
+            parts = ["\(quote.label) \(price(trade.price, decimals: quote.decimals)) \(trade.session.title.lowercased())",
+                     "\(move(trade.fraction)) from the \(close) close"]
+            if trade.session == .afterHours { parts.append(day) }
         } else {
-            text += "\(close), \(day), "
+            parts = ["\(quote.label) \(close)", day]
         }
-        text += phase.title.lowercased()
+        // The trade already names its session; repeating it as the market state reads twice.
+        if phase.title != quote.extendedTrade?.session.title { parts.append(phase.title.lowercased()) }
+        var text = parts.joined(separator: ", ")
         if stale { text += ", out of date" }
         return text
     }

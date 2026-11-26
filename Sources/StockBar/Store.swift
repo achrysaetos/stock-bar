@@ -73,7 +73,7 @@ final class Store {
         }
         clock = Task {
             while true {
-                try? await Task.sleep(for: .seconds(30))
+                try? await Task.sleep(for: .seconds(30), tolerance: .seconds(5))
                 now = .now
             }
         }
