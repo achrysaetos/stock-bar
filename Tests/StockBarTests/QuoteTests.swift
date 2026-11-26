@@ -95,6 +95,10 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         #expect(trade.phase == .afterHours)
         #expect(trade.price == 149.5)
         #expect(abs(trade.fraction - (149.5 / 149.3 - 1)) < 1e-12)
+        // The after-hours tail follows its own gain while the day's stretches stay down.
+        #expect(quote.lineRises(in: .afterHours))
+        #expect(!quote.lineRises(in: .open))
+        #expect(!quote.lineRises(in: .preMarket))
     }
 
     @Test func phasesFollowTheTradingPeriods() throws {
@@ -125,7 +129,7 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         #expect(trade.phase == .preMarket)
         #expect(trade.price == 103)
         #expect(abs(trade.fraction - 0.03) < 1e-12)
-        #expect(quote.lineRises)
+        #expect(quote.lineRises(in: .preMarket))
     }
 
     @Test func fallingPreMarketLineIsDrawnFalling() throws {
@@ -137,7 +141,7 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         """
         let quote = try Quote.parse(Data(json.utf8))
         #expect(quote.change == 0)
-        #expect(!quote.lineRises)
+        #expect(!quote.lineRises(in: .preMarket))
     }
 }
 

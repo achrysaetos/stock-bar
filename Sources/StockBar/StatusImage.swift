@@ -28,7 +28,6 @@ enum StatusImage {
         let price = trade?.price ?? quote.price
         let fraction = trade?.fraction ?? quote.changeFraction
         let falling = Format.isDown(fraction)
-        let lineRises = quote.lineRises
         let rows: [(String, NSFont, CGFloat)] = [
             (label, labelFont, 14),
             (stale ? Format.placeholder : Format.price(price, decimals: quote.decimals), priceFont, 6.5),
@@ -42,7 +41,6 @@ enum StatusImage {
             // Colors are made here, not above: deriving one (withAlphaComponent) outside drawing fixes it
             // to the app's appearance instead of the menu bar's.
             let trend = stale ? NSColor.labelColor : falling ? fallingColor : risingColor
-            let lineColor = lineRises ? risingColor : fallingColor
             let colors = [NSColor.labelColor.withAlphaComponent(0.65), .labelColor, trend]
             for ((text, font, y), color) in zip(rows, colors) {
                 (text as NSString).draw(at: NSPoint(x: 0, y: y), withAttributes: [.font: font, .foregroundColor: color])
@@ -54,7 +52,7 @@ enum StatusImage {
             let drawnLength = lineLength - 2 * inset
             let bottom: CGFloat = 3
             let span: CGFloat = 16
-            for (indices, isRegular) in Sparkline.segments(count: line.count, preCount: quote.preCount, postCount: quote.postCount) {
+            for (indices, phase) in Sparkline.segments(count: line.count, preCount: quote.preCount, postCount: quote.postCount) {
                 let path = NSBezierPath()
                 for index in indices {
                     let point = NSPoint(x: left + line[index].x * drawnLength, y: bottom + line[index].y * span)
@@ -63,7 +61,8 @@ enum StatusImage {
                 path.lineWidth = lineWidth
                 path.lineCapStyle = .round
                 path.lineJoinStyle = .round
-                (isRegular ? lineColor : lineColor.withAlphaComponent(extendedAlpha)).setStroke()
+                let color = quote.lineRises(in: phase) ? risingColor : fallingColor
+                (phase == .open ? color : color.withAlphaComponent(extendedAlpha)).setStroke()
                 path.stroke()
             }
             return true

@@ -41,7 +41,6 @@ struct QuoteRow: View {
         let trade = quote?.extendedTrade
         let fraction = trade?.fraction ?? quote?.changeFraction ?? 0
         let trend = Color(nsColor: Format.isDown(fraction) ? StatusImage.fallingColor : StatusImage.risingColor)
-        let lineTrend = Color(nsColor: quote?.lineRises == false ? StatusImage.fallingColor : StatusImage.risingColor)
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(quote?.label ?? symbol).fontWeight(.medium).lineLimit(1)
@@ -57,7 +56,11 @@ struct QuoteRow: View {
                 ZStack {
                     ForEach(Sparkline.segments(count: points.count, preCount: quote.preCount, postCount: quote.postCount), id: \.indices) { segment in
                         SparklineShape(points: points, indices: segment.indices)
-                            .stroke(lineTrend.opacity(segment.isRegular ? 1 : StatusImage.extendedAlpha), style: style)
+                            .stroke(
+                                Color(nsColor: quote.lineRises(in: segment.phase) ? StatusImage.risingColor : StatusImage.fallingColor)
+                                    .opacity(segment.phase == .open ? 1 : StatusImage.extendedAlpha),
+                                style: style
+                            )
                     }
                 }
                 .frame(height: 20)

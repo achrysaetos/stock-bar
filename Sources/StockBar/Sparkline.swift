@@ -36,17 +36,17 @@ enum Sparkline {
 
     /// The pre-market, regular, and after-hours stretches of a line, as index ranges to stroke. Each
     /// extended stretch reaches into the neighboring regular point so the pieces join.
-    static func segments(count: Int, preCount: Int, postCount: Int) -> [(indices: ClosedRange<Int>, isRegular: Bool)] {
+    static func segments(count: Int, preCount: Int, postCount: Int) -> [(indices: ClosedRange<Int>, phase: MarketPhase)] {
         let regularStart = preCount
         let regularEnd = count - postCount - 1
-        var segments: [(ClosedRange<Int>, Bool)] = []
-        func add(_ lower: Int, _ upper: Int, _ isRegular: Bool) {
+        var segments: [(ClosedRange<Int>, MarketPhase)] = []
+        func add(_ lower: Int, _ upper: Int, _ phase: MarketPhase) {
             let lower = max(lower, 0), upper = min(upper, count - 1)
-            if lower < upper { segments.append((lower...upper, isRegular)) }
+            if lower < upper { segments.append((lower...upper, phase)) }
         }
-        if preCount > 0 { add(0, regularStart, false) }
-        add(regularStart, regularEnd, true)
-        if postCount > 0 { add(regularEnd, count - 1, false) }
+        if preCount > 0 { add(0, regularStart, .preMarket) }
+        add(regularStart, regularEnd, .open)
+        if postCount > 0 { add(regularEnd, count - 1, .afterHours) }
         return segments
     }
 }

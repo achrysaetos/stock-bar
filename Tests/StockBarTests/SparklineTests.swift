@@ -42,7 +42,7 @@ import Testing
     @Test func extendedSegmentsJoinTheRegularSession() {
         let segments = Sparkline.segments(count: 10, preCount: 3, postCount: 2)
         #expect(segments.map(\.indices) == [0...3, 3...7, 7...9])
-        #expect(segments.map(\.isRegular) == [false, true, false])
+        #expect(segments.map(\.phase) == [.preMarket, .open, .afterHours])
     }
 
     @Test func regularOnlyLineIsOneSegment() {
@@ -53,7 +53,7 @@ import Testing
     @Test func preMarketOnlyLineIsOneFaintSegment() {
         let segments = Sparkline.segments(count: 4, preCount: 4, postCount: 0)
         #expect(segments.map(\.indices) == [0...3])
-        #expect(segments.map(\.isRegular) == [false])
+        #expect(segments.map(\.phase) == [.preMarket])
     }
 
     @Test func pointsSitAtTheirTimeOfDay() {

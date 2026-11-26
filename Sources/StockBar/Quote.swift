@@ -48,10 +48,11 @@ struct Quote: Equatable, Sendable {
         let fraction: Double
     }
 
-    /// Before the open the day's change is zero, so a pre-market-only line takes the pre-market move's
-    /// direction instead.
-    var lineRises: Bool {
-        if let trade = extendedTrade, trade.phase == .preMarket { return !Format.isDown(trade.fraction) }
+    /// Each stretch of the line takes the direction of the number it belongs to: the latest extended
+    /// session's stretch follows that trade's move from the close, as the menu bar's percent does, and
+    /// the rest follows the day's change.
+    func lineRises(in phase: MarketPhase) -> Bool {
+        if let trade = extendedTrade, trade.phase == phase { return !Format.isDown(trade.fraction) }
         return !Format.isDown(changeFraction)
     }
 
