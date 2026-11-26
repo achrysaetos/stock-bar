@@ -1,6 +1,7 @@
 import AppKit
 
-/// The pinned quote: label, price and percent change stacked in a column, beside the day's line
+/// The pinned quote: label, price and percent change stacked in a column (the latest pre-market or
+/// after-hours trade and its move from the close, outside regular hours), beside the day's line
 /// drawn at nearly the full menu bar height. Drawn on demand, so label colors follow the menu bar's
 /// current appearance.
 @MainActor
@@ -19,12 +20,18 @@ enum StatusImage {
     static let extendedAlpha: CGFloat = 0.4
 
     static func image(for quote: Quote) -> NSImage {
-        let rising = quote.change >= 0
+        // Outside regular hours the latest trade leads, tagged with its session so its move isn't read
+        // as the day's change.
+        let trade = quote.extendedTrade
+        let label = trade.map { "\(quote.label) · \($0.abbreviation)" } ?? quote.label
+        let price = trade?.price ?? quote.price
+        let fraction = trade?.fraction ?? quote.changeFraction
+        let rising = fraction >= 0
         let lineRises = quote.lineRises
         let rows: [(String, NSFont, CGFloat)] = [
-            (quote.label, labelFont, 14),
-            (Format.price(quote.price, decimals: quote.decimals), priceFont, 6.5),
-            (Format.percent(quote.changeFraction), percentFont, -1),
+            (label, labelFont, 14),
+            (Format.price(price, decimals: quote.decimals), priceFont, 6.5),
+            (Format.percent(fraction), percentFont, -1),
         ]
         let textWidth = ceil(rows.map { ($0.0 as NSString).size(withAttributes: [.font: $0.1]).width }.max() ?? 0)
         let width = textWidth + gap + lineLength

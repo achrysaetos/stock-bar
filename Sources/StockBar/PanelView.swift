@@ -37,7 +37,9 @@ struct QuoteRow: View {
     var body: some View {
         let quote = entry?.quote
         let now = Date.now
-        let trend = Color(nsColor: (quote?.change ?? 0) < 0 ? StatusImage.fallingColor : StatusImage.risingColor)
+        let trade = quote?.extendedTrade
+        let fraction = trade?.fraction ?? quote?.changeFraction ?? 0
+        let trend = Color(nsColor: fraction < 0 ? StatusImage.fallingColor : StatusImage.risingColor)
         let lineTrend = Color(nsColor: quote?.lineRises == false ? StatusImage.fallingColor : StatusImage.risingColor)
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
@@ -63,8 +65,8 @@ struct QuoteRow: View {
             }
 
             VStack(alignment: .trailing, spacing: 1) {
-                Text(quote.map { Format.price($0.price, decimals: $0.decimals) } ?? "—")
-                Text(quote.map { Format.percent($0.changeFraction) } ?? " ")
+                Text(quote.map { Format.price(trade?.price ?? $0.price, decimals: $0.decimals) } ?? "—")
+                Text(quote.map { _ in Format.percent(fraction) } ?? " ")
                     .font(.caption)
                     .foregroundStyle(trend)
             }
@@ -80,8 +82,14 @@ struct QuoteRow: View {
         if let entry, entry.isStale(at: now), let fetchedAt = entry.fetchedAt {
             return "Last updated \(fetchedAt.formatted(date: .omitted, time: .shortened))"
         }
-        if let move = quote?.extendedMove { return "\(move.phase.title) \(Format.percent(move.fraction))" }
-        guard let quote, let high = quote.fiftyTwoWeekHigh else { return nil }
+        guard let quote else { return nil }
+        // Outside regular hours the right side shows the latest trade, so the caption holds the close.
+        // Before the open the day's change is zero, so it's left out.
+        if let trade = quote.extendedTrade {
+            let close = "Close \(Format.price(quote.price, decimals: quote.decimals))"
+            return trade.phase == .afterHours ? "\(close) \(Format.percent(quote.changeFraction))" : close
+        }
+        guard let high = quote.fiftyTwoWeekHigh else { return nil }
         return Format.belowHigh(price: quote.price, high: high)
     }
 }

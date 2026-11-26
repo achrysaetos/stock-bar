@@ -29,20 +29,32 @@ struct Quote: Equatable, Sendable {
     /// Index symbols like `^GSPC` mean nothing to most people, so indexes go by name.
     var label: String { symbol.hasPrefix("^") ? name : symbol }
 
-    /// The latest pre-market or after-hours trade against the last regular close. Nil when the
-    /// newest point is from the regular session.
-    var extendedMove: (phase: MarketPhase, fraction: Double)? {
+    /// The latest pre-market or after-hours trade, with its move against the last regular close. Nil
+    /// when the newest point is from the regular session. It stays set overnight, until the next day's
+    /// data replaces it.
+    var extendedTrade: ExtendedTrade? {
         guard price != 0, let last = points.last?.price else { return nil }
-        if postCount > 0 { return (.afterHours, last / price - 1) }
-        if preCount > 0, preCount == points.count { return (.preMarket, last / price - 1) }
+        if postCount > 0 { return ExtendedTrade(phase: .afterHours, price: last, fraction: last / price - 1) }
+        if preCount > 0, preCount == points.count {
+            return ExtendedTrade(phase: .preMarket, price: last, fraction: last / price - 1)
+        }
         return nil
     }
 
-    /// Yahoo's chart response has no market-state field; the trading periods are the only signal.
+    struct ExtendedTrade: Equatable {
+        /// `.preMarket` or `.afterHours`.
+        let phase: MarketPhase
+        let price: Double
+        let fraction: Double
+
+        /// For the menu bar, where the full title doesn't fit.
+        var abbreviation: String { phase == .preMarket ? "PM" : "AH" }
+    }
+
     /// Before the open the day's change is zero, so a pre-market-only line takes the pre-market move's
     /// direction instead.
     var lineRises: Bool {
-        if let move = extendedMove, move.phase == .preMarket { return move.fraction >= 0 }
+        if let trade = extendedTrade, trade.phase == .preMarket { return trade.fraction >= 0 }
         return change >= 0
     }
 
@@ -50,6 +62,7 @@ struct Quote: Equatable, Sendable {
     /// shows its time of day.
     var window: ClosedRange<Date> { extendedHours ?? session }
 
+    /// Yahoo's chart response has no market-state field; the trading periods are the only signal.
     func phase(at date: Date) -> MarketPhase {
         if session.contains(date) { return .open }
         guard let extendedHours, extendedHours.contains(date) else { return .closed }
@@ -188,7 +201,6 @@ enum Format {
         value.formatted(.number.precision(.fractionLength(decimals)).grouping(.automatic).locale(locale))
     }
 
-    /// `+1.20%` or `−0.25%` with a true minus sign. A change that rounds to zero reads `+0.00%`.
     /// `8.4% below 52w high`, or `At 52w high` once the price reaches it.
     static func belowHigh(price: Double, high: Double) -> String? {
         guard high > 0 else { return nil }
@@ -197,18 +209,31 @@ enum Format {
         return String(format: "%.1f%% below 52w high", below)
     }
 
+    /// `+1.20%` or `−0.25%` with a true minus sign. A change that rounds to zero reads `+0.00%`.
     static func percent(_ fraction: Double) -> String {
         let hundredths = (fraction * 10_000).rounded()
         let digits = String(format: "%.2f", abs(hundredths) / 100)
         return (hundredths < 0 ? "\u{2212}" : "+") + digits + "%"
     }
 
-    /// "S&P 500 7,182.78, down 0.25% today, market closed", for VoiceOver and the tooltip.
+    /// "S&P 500 7,182.78, down 0.25% today, market closed", or outside regular hours "NVDA 151.22
+    /// after hours, up 1.29% from the 149.30 close, down 3.91% today, market closed", for VoiceOver
+    /// and the tooltip.
     static func summary(_ quote: Quote, phase: MarketPhase, stale: Bool) -> String {
-        let direction = quote.change < 0 ? "down" : "up"
-        let percent = String(format: "%.2f", abs(quote.changeFraction) * 100)
-        var text = "\(quote.label) \(price(quote.price, decimals: quote.decimals)), \(direction) \(percent)% today, "
-            + phase.title.lowercased()
+        func move(_ fraction: Double) -> String {
+            (fraction < 0 ? "down " : "up ") + String(format: "%.2f", abs(fraction) * 100) + "%"
+        }
+        let day = move(quote.changeFraction) + " today"
+        let close = price(quote.price, decimals: quote.decimals)
+        var text = "\(quote.label) "
+        if let trade = quote.extendedTrade {
+            text += "\(price(trade.price, decimals: quote.decimals)) \(trade.phase.title.lowercased()), "
+                + "\(move(trade.fraction)) from the \(close) close, "
+            if trade.phase == .afterHours { text += day + ", " }
+        } else {
+            text += "\(close), \(day), "
+        }
+        text += phase.title.lowercased()
         if stale { text += ", not updated in over 5 minutes" }
         return text
     }

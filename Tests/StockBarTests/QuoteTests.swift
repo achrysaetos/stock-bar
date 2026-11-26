@@ -76,7 +76,7 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         let start = 1_795_617_000.0, end = 1_795_640_400.0
         #expect(quote.extendedHours == nil)
         #expect(quote.preCount == 0 && quote.postCount == 0)
-        #expect(quote.extendedMove == nil)
+        #expect(quote.extendedTrade == nil)
         #expect(quote.phase(at: date(start - 1)) == .closed)
         #expect(quote.phase(at: date(start)) == .open)
         #expect(quote.phase(at: date(end)) == .open)
@@ -91,9 +91,11 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         #expect(quote.points.last?.price == 149.5)
         #expect(quote.price == 149.3)
         #expect(abs(quote.changeFraction - (149.3 - 155.38) / 155.38) < 1e-12)
-        let move = try #require(quote.extendedMove)
-        #expect(move.phase == .afterHours)
-        #expect(abs(move.fraction - (149.5 / 149.3 - 1)) < 1e-12)
+        let trade = try #require(quote.extendedTrade)
+        #expect(trade.phase == .afterHours)
+        #expect(trade.abbreviation == "AH")
+        #expect(trade.price == 149.5)
+        #expect(abs(trade.fraction - (149.5 / 149.3 - 1)) < 1e-12)
     }
 
     @Test func phasesFollowTheTradingPeriods() throws {
@@ -120,9 +122,11 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         #expect(quote.preCount == 3)
         #expect(quote.price == 100)
         #expect(quote.changeFraction == 0)
-        let move = try #require(quote.extendedMove)
-        #expect(move.phase == .preMarket)
-        #expect(abs(move.fraction - 0.03) < 1e-12)
+        let trade = try #require(quote.extendedTrade)
+        #expect(trade.phase == .preMarket)
+        #expect(trade.abbreviation == "PM")
+        #expect(trade.price == 103)
+        #expect(abs(trade.fraction - 0.03) < 1e-12)
         #expect(quote.lineRises)
     }
 
@@ -171,5 +175,11 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         let summary = Format.summary(quote, phase: .closed, stale: false)
         #expect(summary.hasPrefix("S&P 500 "))
         #expect(summary.hasSuffix(", down 0.25% today, market closed"))
+    }
+
+    @Test func afterHoursSummaryLeadsWithTheLatestTradeAndKeepsTheDay() throws {
+        let quote = try parseFixture("nvda-prepost")
+        let summary = Format.summary(quote, phase: .afterHours, stale: false)
+        #expect(summary == "NVDA 149.50 after hours, up 0.13% from the 149.30 close, down 3.91% today, after hours")
     }
 }
