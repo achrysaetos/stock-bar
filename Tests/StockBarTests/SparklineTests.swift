@@ -56,6 +56,13 @@ import Testing
         #expect(segments.map(\.session) == [.regular, .afterHours])
     }
 
+    @Test func singleLeadingPointStillJoinsTheLine() {
+        // Thin ETFs often print one pre-market bar.
+        let segments = Sparkline.segments([.preMarket, .regular, .regular])
+        #expect(segments.map(\.indices) == [0...2])
+        #expect(Sparkline.segments([.preMarket, .regular, .afterHours]).map(\.indices) == [0...1, 1...2])
+    }
+
     @Test func fewerThanTwoPointsHaveNoSegments() {
         #expect(Sparkline.segments([]).isEmpty)
         #expect(Sparkline.segments([.preMarket]).isEmpty)

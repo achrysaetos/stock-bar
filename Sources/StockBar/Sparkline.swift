@@ -40,7 +40,7 @@ enum Sparkline {
         var segments: [(ClosedRange<Int>, Session)] = []
         var runStart = 0
         for index in sessions.indices where index == sessions.count - 1 || sessions[index + 1] != sessions[index] {
-            let lower = segments.isEmpty ? runStart : runStart - 1
+            let lower = max(runStart - 1, 0)
             if lower < index { segments.append((lower...index, sessions[index])) }
             runStart = index + 1
         }

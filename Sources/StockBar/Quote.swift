@@ -21,7 +21,7 @@ struct Quote: Equatable, Sendable {
     struct Point: Equatable, Sendable {
         let time: Date
         let price: Double
-        var session: Session = .regular
+        let session: Session
     }
 
     var change: Double { price - previousClose }
@@ -82,12 +82,18 @@ struct TradingHours: Equatable, Sendable {
 
     var span: ClosedRange<Date> { extended ?? regular }
 
+    /// Half-open like `session(of:)`: the closing bell ends the session.
     func phase(at date: Date) -> MarketPhase {
-        // Crypto and futures report a day that stops a minute short of the next one; they never close.
-        if regular.upperBound.timeIntervalSince(regular.lowerBound) >= 23.5 * 3600 { return .open }
-        if regular.contains(date) { return .open }
-        guard let extended, extended.contains(date) else { return .closed }
+        if regular.lowerBound <= date, date < regularEnd { return .open }
+        guard let extended, extended.lowerBound <= date, date < extended.upperBound else { return .closed }
         return date < regular.lowerBound ? .preMarket : .afterHours
+    }
+
+    /// Crypto and currencies report a day that stops a minute short of the next one. Only that minute is
+    /// bridged, so a day Yahoo has stopped rolling forward, like a future's over a weekend, reads closed.
+    private var regularEnd: Date {
+        let length = regular.upperBound.timeIntervalSince(regular.lowerBound)
+        return length >= 23.5 * 3600 ? regular.lowerBound.addingTimeInterval(24 * 3600) : regular.upperBound
     }
 
     /// Bars are stamped at the start of their interval, so the bar stamped at the closing bell is the
@@ -134,8 +140,19 @@ enum QuoteError: Error, Equatable, Sendable {
     /// or unreadable data won't be.
     var isTransient: Bool {
         switch self {
-        case .unreachable, .http: true
+        case .unreachable: true
+        case .http(let status): (500...599).contains(status)
         case .notFound, .rateLimited, .unreadable: false
+        }
+    }
+
+    /// The error for an HTTP status, or nil for 200.
+    init?(status: Int) {
+        switch status {
+        case 200: return nil
+        case 404: self = .notFound
+        case 429: self = .rateLimited
+        default: self = .http(status)
         }
     }
 
@@ -161,14 +178,13 @@ extension Quote {
         guard let current = TradingHours(meta.currentTradingPeriod, extendedHours: hasExtendedHours) else {
             throw .unreadable
         }
-        let day = meta.tradingPeriods.flatMap { TradingHours($0, extendedHours: hasExtendedHours) } ?? current
         let closes = result.indicators.quote.first?.close ?? []
-        let points = zip(result.timestamp ?? [], closes).compactMap { time, close in
-            close.map { price in
-                let time = Date(timeIntervalSince1970: time)
-                return Point(time: time, price: price, session: day.session(of: time))
-            }
+        let timed = zip(result.timestamp ?? [], closes).compactMap { time, close in
+            close.map { (time: Date(timeIntervalSince1970: time), price: $0) }
         }
+        let day = meta.tradingPeriods.flatMap { TradingHours($0, extendedHours: hasExtendedHours) }
+            ?? TradingHours(covering: timed.map(\.time), current: current)
+        let points = timed.map { Point(time: $0.time, price: $0.price, session: day.session(of: $0.time)) }
         return Quote(
             symbol: meta.symbol,
             name: meta.shortName ?? meta.symbol,
@@ -184,6 +200,17 @@ extension Quote {
 }
 
 private extension TradingHours {
+    /// For a response without the points' own hours. `current` fits while the points lie inside it;
+    /// once Yahoo moves it to the next day it would misplace them all, so their own span is used,
+    /// untagged.
+    init(covering times: [Date], current: TradingHours) {
+        if let first = times.first, let last = times.last, !times.allSatisfy(current.span.contains) {
+            self.init(regular: first...last)
+        } else {
+            self = current
+        }
+    }
+
     init?(_ periods: ChartResponse.Periods, extendedHours: Bool) {
         guard let regular = periods.regular?.range else { return nil }
         self.regular = regular
@@ -266,12 +293,8 @@ enum Yahoo {
             throw .unreachable
         }
         guard let status = (response as? HTTPURLResponse)?.statusCode else { throw .unreachable }
-        switch status {
-        case 200: return try Quote.parse(data)
-        case 404: throw .notFound
-        case 429: throw .rateLimited
-        default: throw .http(status)
-        }
+        if let error = QuoteError(status: status) { throw error }
+        return try Quote.parse(data)
     }
 
     /// No cache: Yahoo allows 30 seconds of caching, which would let Refresh return an old quote as

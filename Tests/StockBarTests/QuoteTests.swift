@@ -12,7 +12,7 @@ func parseFixture(_ name: String) throws -> Quote {
 }
 
 /// The fixture as Yahoo returns it overnight, with `currentTradingPeriod` moved to the next day.
-func fixture(_ name: String, shiftingCurrentPeriodBy seconds: Double) throws -> Data {
+func fixture(_ name: String, shiftingCurrentPeriodBy seconds: Double, droppingDayHours: Bool = false) throws -> Data {
     var json = try #require(try JSONSerialization.jsonObject(with: fixture(name)) as? [String: Any])
     var chart = try #require(json["chart"] as? [String: Any])
     var result = try #require((chart["result"] as? [[String: Any]])?.first)
@@ -24,6 +24,7 @@ func fixture(_ name: String, shiftingCurrentPeriodBy seconds: Double) throws -> 
         periods[key] = shifted
     }
     meta["currentTradingPeriod"] = periods
+    if droppingDayHours { meta["tradingPeriods"] = nil }
     result["meta"] = meta
     chart["result"] = [result]
     json["chart"] = chart
@@ -62,6 +63,10 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         #expect(quote.isTrading(at: date(1_795_564_800 + 3 * 3600)))
         // The day ends at 23:59 UTC, but crypto trades through the gap.
         #expect(quote.isTrading(at: date(1_795_651_170)))
+        // A day Yahoo hasn't rolled forward reads closed: futures and currencies report 24-hour days too,
+        // and they close on weekends.
+        #expect(!quote.isTrading(at: date(1_795_564_800 + 86_400)))
+        #expect(!quote.isTrading(at: date(1_795_564_800 + 3 * 86_400)))
     }
 
     @Test func fundWithoutIntradayPointsIsStillAQuote() throws {
@@ -97,8 +102,8 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         #expect(quote.points.last?.time == date(end))
         #expect(quote.phase(at: date(start - 1)) == .closed)
         #expect(quote.phase(at: date(start)) == .open)
-        #expect(quote.phase(at: date(end)) == .open)
-        #expect(quote.phase(at: date(end + 1)) == .closed)
+        #expect(quote.phase(at: date(end - 1)) == .open)
+        #expect(quote.phase(at: date(end)) == .closed)
     }
 
     @Test func afterHoursTradesStayOutOfTheDaysChange() throws {
@@ -141,6 +146,22 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         #expect(quote.current.nextOpen(after: date(1_795_660_000)) == date(1_795_597_200 + 86_400))
     }
 
+    @Test func missingDayHoursOvernightKeepThePointsInPlace() throws {
+        // Without tradingPeriods, the moved currentTradingPeriod would put every point before the next
+        // pre-market. The points' own span places them instead, untagged.
+        let quote = try Quote.parse(fixture("nvda-prepost", shiftingCurrentPeriodBy: 86_400, droppingDayHours: true))
+        let xs = Sparkline.layout(quote).map(\.x)
+        #expect(Set(xs).count == quote.points.count)
+        #expect(xs.first == 0 && xs.last == 1)
+        #expect(quote.points.allSatisfy { $0.session == .regular })
+        #expect(quote.extendedTrade == nil)
+    }
+
+    @Test func missingDayHoursSameDayUseTheCurrentHours() throws {
+        let quote = try Quote.parse(fixture("nvda-prepost", shiftingCurrentPeriodBy: 0, droppingDayHours: true))
+        #expect(quote.points == (try parseFixture("nvda-prepost")).points)
+    }
+
     @Test func preMarketPointsDuringTheSessionAreNotTheHeadline() throws {
         let json = """
         {"chart":{"result":[{"meta":{"symbol":"X","regularMarketPrice":104,"chartPreviousClose":100,
@@ -161,10 +182,11 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         #expect(quote.phase(at: date(preStart)) == .preMarket)
         #expect(quote.phase(at: date(start - 1)) == .preMarket)
         #expect(quote.phase(at: date(start)) == .open)
-        #expect(quote.phase(at: date(end)) == .open)
-        #expect(quote.phase(at: date(end + 1)) == .afterHours)
-        #expect(quote.phase(at: date(postEnd)) == .afterHours)
-        #expect(quote.phase(at: date(postEnd + 1)) == .closed)
+        #expect(quote.phase(at: date(end - 1)) == .open)
+        // The closing bell ends the session, matching how the bar stamped then is tagged.
+        #expect(quote.phase(at: date(end)) == .afterHours)
+        #expect(quote.phase(at: date(postEnd - 1)) == .afterHours)
+        #expect(quote.phase(at: date(postEnd)) == .closed)
     }
 
     @Test func preMarketTradesMoveAgainstTheLastRegularClose() throws {
@@ -219,7 +241,7 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
 
     @Test func captionShowsTheDistanceBelowTheHighDuringTheSession() throws {
         let entry = Entry(quote: try parseFixture("gspc-1d"), fetchedAt: .now)
-        #expect(Format.caption(entry, stale: false)?.hasSuffix("below high") == true)
+        #expect(Format.caption(entry, stale: false) == "8.4% below high")
     }
 
     @Test func captionPrefersTheErrorThenTheLastUpdate() throws {
@@ -252,6 +274,21 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         #expect(Format.percent(-0.0025) == "\u{2212}0.25%")
         #expect(Format.percent(-0.00001) == "+0.00%")
         #expect(Format.percent(0) == "+0.00%")
+    }
+
+    @Test func statusMapsToErrors() {
+        #expect(QuoteError(status: 200) == nil)
+        #expect(QuoteError(status: 404) == .notFound)
+        #expect(QuoteError(status: 429) == .rateLimited)
+        #expect(QuoteError(status: 503) == .http(503))
+    }
+
+    @Test func onlyNetworkAndServerErrorsAreRetriedSoon() {
+        #expect(QuoteError.unreachable.isTransient)
+        #expect(QuoteError.http(503).isTransient)
+        #expect(!QuoteError.http(403).isTransient)
+        #expect(!QuoteError.http(400).isTransient)
+        #expect(!QuoteError.notFound.isTransient)
     }
 
     @Test func changeThatRoundsToZeroIsNotDown() {

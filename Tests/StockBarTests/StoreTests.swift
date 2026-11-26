@@ -3,7 +3,10 @@ import Testing
 @testable import StockBar
 
 private func quote(_ symbol: String, hours: TradingHours = TradingHours(regular: .distantPast ... .distantPast)) -> Quote {
-    let points: [Quote.Point] = [.init(time: hours.regular.lowerBound, price: 9), .init(time: hours.regular.upperBound, price: 10)]
+    let points: [Quote.Point] = [
+        .init(time: hours.regular.lowerBound, price: 9, session: .regular),
+        .init(time: hours.regular.upperBound, price: 10, session: .regular),
+    ]
     return Quote(symbol: symbol, name: symbol, price: 10, previousClose: 9, decimals: 2, points: points, day: hours, current: hours)
 }
 
