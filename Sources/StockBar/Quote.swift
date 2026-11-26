@@ -3,8 +3,10 @@ import Foundation
 struct Quote: Equatable, Sendable {
     let symbol: String
     let name: String
-    /// The regular session's latest price, or its close once the session ends.
-    let regularPrice: Double
+    /// The regular session's latest price, or its close once the session ends. Pre-market and
+    /// after-hours trades stay out of it, as on quote sites, so a move outside regular hours counts
+    /// toward the next session instead of twice.
+    let price: Double
     let previousClose: Double
     let decimals: Int
     /// The day's closes in order, nulls dropped: `preCount` pre-market points, then the regular
@@ -17,22 +19,17 @@ struct Quote: Equatable, Sendable {
     var extendedHours: ClosedRange<Date>?
     var fiftyTwoWeekHigh: Double?
 
-    /// The latest trade: an extended-hours point when the day's newest point is one.
-    var price: Double {
-        let newestIsExtended = postCount > 0 || (preCount > 0 && preCount == points.count)
-        return newestIsExtended ? points[points.count - 1] : regularPrice
-    }
-
     var change: Double { price - previousClose }
     var changeFraction: Double { previousClose == 0 ? 0 : change / previousClose }
     /// Index symbols like `^GSPC` mean nothing to most people, so indexes go by name.
     var label: String { symbol.hasPrefix("^") ? name : symbol }
 
-    /// The move outside regular hours: after hours against the regular close, or pre-market against
-    /// the previous close. Nil when the newest point is from the regular session.
+    /// The latest pre-market or after-hours trade against the last regular close. Nil when the
+    /// newest point is from the regular session.
     var extendedMove: (phase: MarketPhase, fraction: Double)? {
-        if postCount > 0, regularPrice != 0 { return (.afterHours, price / regularPrice - 1) }
-        if preCount > 0, preCount == points.count, previousClose != 0 { return (.preMarket, changeFraction) }
+        guard price != 0, let last = points.last else { return nil }
+        if postCount > 0 { return (.afterHours, last / price - 1) }
+        if preCount > 0, preCount == points.count { return (.preMarket, last / price - 1) }
         return nil
     }
 
@@ -89,7 +86,7 @@ extension Quote {
         var quote = Quote(
             symbol: meta.symbol,
             name: meta.shortName ?? meta.symbol,
-            regularPrice: meta.regularMarketPrice,
+            price: meta.regularMarketPrice,
             previousClose: meta.chartPreviousClose ?? meta.previousClose ?? meta.regularMarketPrice,
             decimals: meta.priceHint ?? 2,
             points: timed.map(\.1),

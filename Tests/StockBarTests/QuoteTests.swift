@@ -76,7 +76,6 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         let start = 1_795_617_000.0, end = 1_795_640_400.0
         #expect(quote.extendedHours == nil)
         #expect(quote.preCount == 0 && quote.postCount == 0)
-        #expect(quote.price == quote.regularPrice)
         #expect(quote.extendedMove == nil)
         #expect(quote.phase(at: date(start - 1)) == .closed)
         #expect(quote.phase(at: date(start)) == .open)
@@ -84,14 +83,14 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         #expect(quote.phase(at: date(end + 1)) == .closed)
     }
 
-    @Test func afterHoursPriceIsTheLatestTrade() throws {
+    @Test func afterHoursTradesStayOutOfTheDaysChange() throws {
         let quote = try parseFixture("nvda-prepost")
         #expect(quote.preCount == 66)
         #expect(quote.postCount == 25)
         #expect(quote.points.count == 170)
-        #expect(quote.regularPrice == 149.3)
-        #expect(quote.price == 149.5)
-        #expect(abs(quote.changeFraction - (149.5 - 155.38) / 155.38) < 1e-12)
+        #expect(quote.points.last == 149.5)
+        #expect(quote.price == 149.3)
+        #expect(abs(quote.changeFraction - (149.3 - 155.38) / 155.38) < 1e-12)
         let move = try #require(quote.extendedMove)
         #expect(move.phase == .afterHours)
         #expect(abs(move.fraction - (149.5 / 149.3 - 1)) < 1e-12)
@@ -110,7 +109,7 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         #expect(quote.phase(at: date(postEnd + 1)) == .closed)
     }
 
-    @Test func preMarketPriceBeforeTheOpenMovesAgainstThePreviousClose() throws {
+    @Test func preMarketTradesMoveAgainstTheLastRegularClose() throws {
         let json = """
         {"chart":{"result":[{"meta":{"symbol":"X","regularMarketPrice":100,"chartPreviousClose":100,
         "hasPrePostMarketData":true,"currentTradingPeriod":{"pre":{"start":0,"end":100},
@@ -119,7 +118,8 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         """
         let quote = try Quote.parse(Data(json.utf8))
         #expect(quote.preCount == 3)
-        #expect(quote.price == 103)
+        #expect(quote.price == 100)
+        #expect(quote.changeFraction == 0)
         let move = try #require(quote.extendedMove)
         #expect(move.phase == .preMarket)
         #expect(abs(move.fraction - 0.03) < 1e-12)

@@ -1,6 +1,6 @@
 # Stock Bar
 
-Stock Bar is a macOS menu bar app that shows one quote in the menu bar and a short watchlist in a popover. The menu bar item stacks the label, the price, and the percent change since the previous close in a column, next to the day's price line in green or red. Outside regular hours the price is the latest pre-market or after-hours trade, and those stretches of the line are drawn fainter. In the watchlist, a row's caption shows how far the price is below its 52-week high, or the pre-market or after-hours move on its own outside regular hours.
+Stock Bar is a macOS menu bar app that shows one quote in the menu bar and a short watchlist in a popover. The menu bar item stacks the label, the price, and the percent change since the previous close in a column, next to the day's price line in green or red. The price and percent change cover the regular session only, as on most quote sites. Pre-market and after-hours trades show as fainter stretches of the line, and their move counts toward the next session's change rather than today's. In the watchlist, a row's caption shows how far the price is below its 52-week high, or, outside regular hours, the latest pre-market or after-hours move against the last regular close.
 
 Click the item to open the watchlist. Each row shows the day's line, the price, and the percent change. Drag rows to reorder them. Right-click a row to show it in the menu bar or to remove it. Right-click the menu bar item for Refresh, Open at Login, and Quit.
 
