@@ -20,10 +20,10 @@ enum StatusImage {
     static let extendedAlpha: CGFloat = 0.4
 
     static func image(for quote: Quote) -> NSImage {
-        // Outside regular hours the latest trade leads, tagged with its session so its move isn't read
-        // as the day's change.
+        // Outside regular hours the latest trade leads. The asterisk marks its move as not the day's
+        // change; the line's faint stretches show which session it's from.
         let trade = quote.extendedTrade
-        let label = trade.map { "\(quote.label) · \($0.abbreviation)" } ?? quote.label
+        let label = trade == nil ? quote.label : quote.label + "*"
         let price = trade?.price ?? quote.price
         let fraction = trade?.fraction ?? quote.changeFraction
         let rising = fraction >= 0

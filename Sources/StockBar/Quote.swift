@@ -46,9 +46,6 @@ struct Quote: Equatable, Sendable {
         let phase: MarketPhase
         let price: Double
         let fraction: Double
-
-        /// For the menu bar, where the full title doesn't fit.
-        var abbreviation: String { phase == .preMarket ? "PM" : "AH" }
     }
 
     /// Before the open the day's change is zero, so a pre-market-only line takes the pre-market move's

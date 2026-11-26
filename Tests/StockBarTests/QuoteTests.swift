@@ -93,7 +93,6 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         #expect(abs(quote.changeFraction - (149.3 - 155.38) / 155.38) < 1e-12)
         let trade = try #require(quote.extendedTrade)
         #expect(trade.phase == .afterHours)
-        #expect(trade.abbreviation == "AH")
         #expect(trade.price == 149.5)
         #expect(abs(trade.fraction - (149.5 / 149.3 - 1)) < 1e-12)
     }
@@ -124,7 +123,6 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         #expect(quote.changeFraction == 0)
         let trade = try #require(quote.extendedTrade)
         #expect(trade.phase == .preMarket)
-        #expect(trade.abbreviation == "PM")
         #expect(trade.price == 103)
         #expect(abs(trade.fraction - 0.03) < 1e-12)
         #expect(quote.lineRises)
