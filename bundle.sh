@@ -29,7 +29,8 @@ echo "Built $app"
 
 # `open` only reactivates a running copy, so quit it before launching the new build.
 pkill -x StockBar || true
-while pgrep -x StockBar >/dev/null; do sleep 0.1; done
+for _ in {1..50}; do pgrep -x StockBar >/dev/null || break; sleep 0.1; done
+pkill -9 -x StockBar || true
 rm -rf /Applications/StockBar.app
 cp -R "$app" /Applications/
 # LaunchServices can briefly still track the old copy and refuse with -600, so retry.

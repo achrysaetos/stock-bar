@@ -65,8 +65,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
     }
 
+    /// Right-click or Control-click opens the menu; a click opens the watchlist.
     @objc private func statusItemClicked() {
-        guard NSApp.currentEvent?.type == .rightMouseUp else { return togglePopover() }
+        guard let event = NSApp.currentEvent,
+              event.type == .rightMouseUp || event.modifierFlags.contains(.control)
+        else { return togglePopover() }
         popover.performClose(nil)
         statusItem.menu = menu()
         statusItem.button?.performClick(nil)
@@ -113,9 +116,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     @objc private func refresh() { store.refresh() }
 
+    /// macOS can hold the login item for approval, for example after it was turned off in System
+    /// Settings; registering again then does nothing, so the setting opens instead.
     @objc private func toggleLogin() {
         let service = SMAppService.mainApp
-        try? service.status == .enabled ? service.unregister() : service.register()
+        do {
+            switch service.status {
+            case .enabled: try service.unregister()
+            case .requiresApproval: SMAppService.openSystemSettingsLoginItems()
+            default: try service.register()
+            }
+        } catch {
+            NSApp.activate()
+            NSAlert(error: error).runModal()
+        }
     }
 
     // A custom action instead of NSApplication.terminate(_:): macOS 26 adds a symbol to menu items
