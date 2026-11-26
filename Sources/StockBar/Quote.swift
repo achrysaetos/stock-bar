@@ -11,13 +11,18 @@ struct Quote: Equatable, Sendable {
     let decimals: Int
     /// The day's closes in order, nulls dropped: `preCount` pre-market points, then the regular
     /// session, then `postCount` after-hours points.
-    let points: [Double]
+    let points: [Point]
     var preCount = 0
     var postCount = 0
     let session: ClosedRange<Date>
     /// Pre-market open to after-hours close; nil for symbols without extended hours, such as indexes.
     var extendedHours: ClosedRange<Date>?
     var fiftyTwoWeekHigh: Double?
+
+    struct Point: Equatable, Sendable {
+        let time: Date
+        let price: Double
+    }
 
     var change: Double { price - previousClose }
     var changeFraction: Double { previousClose == 0 ? 0 : change / previousClose }
@@ -27,13 +32,24 @@ struct Quote: Equatable, Sendable {
     /// The latest pre-market or after-hours trade against the last regular close. Nil when the
     /// newest point is from the regular session.
     var extendedMove: (phase: MarketPhase, fraction: Double)? {
-        guard price != 0, let last = points.last else { return nil }
+        guard price != 0, let last = points.last?.price else { return nil }
         if postCount > 0 { return (.afterHours, last / price - 1) }
         if preCount > 0, preCount == points.count { return (.preMarket, last / price - 1) }
         return nil
     }
 
     /// Yahoo's chart response has no market-state field; the trading periods are the only signal.
+    /// Before the open the day's change is zero, so a pre-market-only line takes the pre-market move's
+    /// direction instead.
+    var lineRises: Bool {
+        if let move = extendedMove, move.phase == .preMarket { return move.fraction >= 0 }
+        return change >= 0
+    }
+
+    /// The span the line covers: the whole trading day, extended hours included, so a point's position
+    /// shows its time of day.
+    var window: ClosedRange<Date> { extendedHours ?? session }
+
     func phase(at date: Date) -> MarketPhase {
         if session.contains(date) { return .open }
         guard let extendedHours, extendedHours.contains(date) else { return .closed }
@@ -82,21 +98,23 @@ extension Quote {
         let regular = periods.regular
         guard regular.start <= regular.end else { throw .unreadable }
         let closes = result.indicators.quote.first?.close ?? []
-        let timed = zip(result.timestamp ?? [], closes).compactMap { time, close in close.map { (time, $0) } }
+        let timed = zip(result.timestamp ?? [], closes).compactMap { time, close in
+            close.map { Point(time: Date(timeIntervalSince1970: time), price: $0) }
+        }
         var quote = Quote(
             symbol: meta.symbol,
             name: meta.shortName ?? meta.symbol,
             price: meta.regularMarketPrice,
             previousClose: meta.chartPreviousClose ?? meta.previousClose ?? meta.regularMarketPrice,
             decimals: meta.priceHint ?? 2,
-            points: timed.map(\.1),
+            points: timed,
             session: Date(timeIntervalSince1970: regular.start)...Date(timeIntervalSince1970: regular.end)
         )
         quote.fiftyTwoWeekHigh = meta.fiftyTwoWeekHigh
         if meta.hasPrePostMarketData == true, let pre = periods.pre, let post = periods.post, pre.start <= post.end {
             // The bar stamped at the closing bell belongs to the regular session.
-            quote.preCount = timed.count { $0.0 < regular.start }
-            quote.postCount = timed.count { $0.0 > regular.end }
+            quote.preCount = timed.count { $0.time < quote.session.lowerBound }
+            quote.postCount = timed.count { $0.time > quote.session.upperBound }
             quote.extendedHours = Date(timeIntervalSince1970: pre.start)...Date(timeIntervalSince1970: post.end)
         }
         return quote

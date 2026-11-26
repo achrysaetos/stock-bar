@@ -62,7 +62,7 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         "timestamp":[100,110,120,130],"indicators":{"quote":[{"close":[1,null,2,3]}]}}],"error":null}}
         """
         let quote = try Quote.parse(Data(json.utf8))
-        #expect(quote.points == [1, 2, 3])
+        #expect(quote.points.map(\.price) == [1, 2, 3])
         #expect(quote.decimals == 2)
     }
 
@@ -88,7 +88,7 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         #expect(quote.preCount == 66)
         #expect(quote.postCount == 25)
         #expect(quote.points.count == 170)
-        #expect(quote.points.last == 149.5)
+        #expect(quote.points.last?.price == 149.5)
         #expect(quote.price == 149.3)
         #expect(abs(quote.changeFraction - (149.3 - 155.38) / 155.38) < 1e-12)
         let move = try #require(quote.extendedMove)
@@ -123,6 +123,19 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         let move = try #require(quote.extendedMove)
         #expect(move.phase == .preMarket)
         #expect(abs(move.fraction - 0.03) < 1e-12)
+        #expect(quote.lineRises)
+    }
+
+    @Test func fallingPreMarketLineIsDrawnFalling() throws {
+        let json = """
+        {"chart":{"result":[{"meta":{"symbol":"X","regularMarketPrice":100,"chartPreviousClose":100,
+        "hasPrePostMarketData":true,"currentTradingPeriod":{"pre":{"start":0,"end":100},
+        "regular":{"start":100,"end":200},"post":{"start":200,"end":300}}},
+        "timestamp":[10,20],"indicators":{"quote":[{"close":[99.5,99]}]}}],"error":null}}
+        """
+        let quote = try Quote.parse(Data(json.utf8))
+        #expect(quote.change == 0)
+        #expect(!quote.lineRises)
     }
 }
 

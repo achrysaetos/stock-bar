@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import StockBar
 
@@ -53,5 +54,39 @@ import Testing
         let segments = Sparkline.segments(count: 4, preCount: 4, postCount: 0)
         #expect(segments.map(\.indices) == [0...3])
         #expect(segments.map(\.isRegular) == [false])
+    }
+
+    @Test func pointsSitAtTheirTimeOfDay() {
+        let window = Date(timeIntervalSince1970: 0)...Date(timeIntervalSince1970: 160)
+        let times = [10, 40, 200].map { Date(timeIntervalSince1970: $0) }
+        #expect(Sparkline.positions(times: times, window: window) == [0.0625, 0.25, 1])
+    }
+
+    @Test func zeroLengthWindowSpacesPointsEvenly() {
+        let instant = Date(timeIntervalSince1970: 0)
+        let times = [0, 1, 2].map { Date(timeIntervalSince1970: $0) }
+        #expect(Sparkline.positions(times: times, window: instant...instant) == [0, 0.5, 1])
+    }
+
+    @Test func earlyPreMarketLineStaysAtTheLeft() throws {
+        let quote = try parseFixture("nvda-prepost")
+        let firstHour = Quote(
+            symbol: quote.symbol, name: quote.name, price: quote.price, previousClose: quote.previousClose,
+            decimals: quote.decimals, points: Array(quote.points.prefix(12)), preCount: 12,
+            session: quote.session, extendedHours: quote.extendedHours
+        )
+        let layout = Sparkline.layout(firstHour)
+        #expect(layout.count == 12)
+        #expect(layout.first!.x == 0)
+        // Twelve 5-minute bars from 4:00 AM end at 4:55 AM, under a tenth of the 16-hour day.
+        #expect(layout.last!.x < 0.07)
+    }
+
+    @Test func closingBellSitsAtItsTimeOfDay() throws {
+        let quote = try parseFixture("nvda-prepost")
+        let layout = Sparkline.layout(quote)
+        let closingBell = layout[quote.points.count - quote.postCount - 1]
+        // 4:00 PM is 12 of the 16 hours from 4:00 AM to 8:00 PM.
+        #expect(abs(closingBell.x - 0.75) < 1e-9)
     }
 }

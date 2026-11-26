@@ -3,7 +3,7 @@ import Testing
 @testable import StockBar
 
 private func quote(_ symbol: String, session: ClosedRange<Date> = .distantPast ... .distantPast) -> Quote {
-    Quote(symbol: symbol, name: symbol, price: 10, previousClose: 9, decimals: 2, points: [9, 10], session: session)
+    Quote(symbol: symbol, name: symbol, price: 10, previousClose: 9, decimals: 2, points: [.init(time: session.lowerBound, price: 9), .init(time: session.upperBound, price: 10)], session: session)
 }
 
 /// Knows every symbol except the ones listed as failing.

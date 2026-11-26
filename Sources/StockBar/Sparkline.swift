@@ -2,6 +2,24 @@ import CoreGraphics
 import SwiftUI
 
 enum Sparkline {
+    /// The quote's line in a unit square: x is the time of day across the quote's trading window and
+    /// y the price. Fewer than two points draw nothing.
+    static func layout(_ quote: Quote) -> [CGPoint] {
+        let ys = normalized(points: quote.points.map(\.price), previousClose: quote.previousClose)
+        let xs = positions(times: quote.points.map(\.time), window: quote.window)
+        return zip(xs, ys).map { CGPoint(x: $0, y: $1) }
+    }
+
+    /// Each time's place in the window, 0 at its start and 1 at its end. Times outside it are clamped.
+    /// A window with no length spaces the points evenly instead.
+    static func positions(times: [Date], window: ClosedRange<Date>) -> [CGFloat] {
+        let length = window.upperBound.timeIntervalSince(window.lowerBound)
+        guard length > 0 else {
+            return times.indices.map { times.count > 1 ? CGFloat($0) / CGFloat(times.count - 1) : 0 }
+        }
+        return times.map { CGFloat(min(max($0.timeIntervalSince(window.lowerBound) / length, 0), 1)) }
+    }
+
     /// Maps each point to 0...1 for drawing. The range always takes in the previous close, so the line
     /// sits above or below where the day started, and spans at least ±1% of it around the data's
     /// midpoint, so a quiet 0.1% day draws as a nearly flat line instead of filling the height.
@@ -34,16 +52,15 @@ enum Sparkline {
 }
 
 struct SparklineShape: Shape {
-    let values: [CGFloat]
-    var indices: ClosedRange<Int>?
+    /// Points in a unit square, as `Sparkline.layout` returns them.
+    let points: [CGPoint]
+    let indices: ClosedRange<Int>
 
     func path(in rect: CGRect) -> Path {
         Path { path in
-            guard values.count >= 2 else { return }
-            let step = rect.width / CGFloat(values.count - 1)
-            for (offset, index) in (indices ?? 0...values.count - 1).enumerated() {
-                let point = CGPoint(x: rect.minX + CGFloat(index) * step, y: rect.maxY - values[index] * rect.height)
-                offset == 0 ? path.move(to: point) : path.addLine(to: point)
+            for index in indices {
+                let point = CGPoint(x: rect.minX + points[index].x * rect.width, y: rect.maxY - points[index].y * rect.height)
+                index == indices.lowerBound ? path.move(to: point) : path.addLine(to: point)
             }
         }
     }

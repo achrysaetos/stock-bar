@@ -38,6 +38,7 @@ struct QuoteRow: View {
         let quote = entry?.quote
         let now = Date.now
         let trend = Color(nsColor: (quote?.change ?? 0) < 0 ? StatusImage.fallingColor : StatusImage.risingColor)
+        let lineTrend = Color(nsColor: quote?.lineRises == false ? StatusImage.fallingColor : StatusImage.risingColor)
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(quote?.label ?? symbol).fontWeight(.medium).lineLimit(1)
@@ -48,12 +49,12 @@ struct QuoteRow: View {
             .frame(width: 120, alignment: .leading)
 
             if let quote {
-                let values = Sparkline.normalized(points: quote.points, previousClose: quote.previousClose)
+                let points = Sparkline.layout(quote)
                 let style = StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round)
                 ZStack {
-                    ForEach(Sparkline.segments(count: values.count, preCount: quote.preCount, postCount: quote.postCount), id: \.indices) { segment in
-                        SparklineShape(values: values, indices: segment.indices)
-                            .stroke(trend.opacity(segment.isRegular ? 1 : StatusImage.extendedAlpha), style: style)
+                    ForEach(Sparkline.segments(count: points.count, preCount: quote.preCount, postCount: quote.postCount), id: \.indices) { segment in
+                        SparklineShape(points: points, indices: segment.indices)
+                            .stroke(lineTrend.opacity(segment.isRegular ? 1 : StatusImage.extendedAlpha), style: style)
                     }
                 }
                 .frame(height: 20)

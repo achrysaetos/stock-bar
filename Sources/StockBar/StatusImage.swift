@@ -20,6 +20,7 @@ enum StatusImage {
 
     static func image(for quote: Quote) -> NSImage {
         let rising = quote.change >= 0
+        let lineRises = quote.lineRises
         let rows: [(String, NSFont, CGFloat)] = [
             (quote.label, labelFont, 14),
             (Format.price(quote.price, decimals: quote.decimals), priceFont, 6.5),
@@ -27,12 +28,13 @@ enum StatusImage {
         ]
         let textWidth = ceil(rows.map { ($0.0 as NSString).size(withAttributes: [.font: $0.1]).width }.max() ?? 0)
         let width = textWidth + gap + lineLength
-        let line = Sparkline.normalized(points: quote.points, previousClose: quote.previousClose)
+        let line = Sparkline.layout(quote)
 
         return NSImage(size: NSSize(width: width, height: height), flipped: false) { _ in
             // Colors are made here, not above: deriving one (withAlphaComponent) outside drawing fixes it
             // to the app's appearance instead of the menu bar's.
             let trend = rising ? risingColor : fallingColor
+            let lineColor = lineRises ? risingColor : fallingColor
             let colors = [NSColor.labelColor.withAlphaComponent(0.65), .labelColor, trend]
             for ((text, font, y), color) in zip(rows, colors) {
                 (text as NSString).draw(at: NSPoint(x: 0, y: y), withAttributes: [.font: font, .foregroundColor: color])
@@ -41,19 +43,19 @@ enum StatusImage {
             // Inset by half the stroke so the round caps land inside the image.
             let inset = lineWidth / 2
             let left = textWidth + gap + inset
-            let step = (lineLength - 2 * inset) / CGFloat(line.count - 1)
+            let drawnLength = lineLength - 2 * inset
             let bottom: CGFloat = 3
             let span: CGFloat = 16
             for (indices, isRegular) in Sparkline.segments(count: line.count, preCount: quote.preCount, postCount: quote.postCount) {
                 let path = NSBezierPath()
                 for index in indices {
-                    let point = NSPoint(x: left + CGFloat(index) * step, y: bottom + line[index] * span)
+                    let point = NSPoint(x: left + line[index].x * drawnLength, y: bottom + line[index].y * span)
                     index == indices.lowerBound ? path.move(to: point) : path.line(to: point)
                 }
                 path.lineWidth = lineWidth
                 path.lineCapStyle = .round
                 path.lineJoinStyle = .round
-                (isRegular ? trend : trend.withAlphaComponent(extendedAlpha)).setStroke()
+                (isRegular ? lineColor : lineColor.withAlphaComponent(extendedAlpha)).setStroke()
                 path.stroke()
             }
             return true
