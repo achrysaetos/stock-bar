@@ -2,11 +2,11 @@ import CoreGraphics
 import SwiftUI
 
 enum Sparkline {
-    /// The quote's line in a unit square: x is the time of day across the quote's trading window and
+    /// The quote's line in a unit square: x is the time of day across the trading hours of the points' day and
     /// y the price. Fewer than two points draw nothing.
     static func layout(_ quote: Quote) -> [CGPoint] {
         let ys = normalized(points: quote.points.map(\.price), previousClose: quote.previousClose)
-        let xs = positions(times: quote.points.map(\.time), window: quote.window)
+        let xs = positions(times: quote.points.map(\.time), window: quote.day.span)
         return zip(xs, ys).map { CGPoint(x: $0, y: $1) }
     }
 
@@ -34,19 +34,16 @@ enum Sparkline {
         return points.map { CGFloat(($0 - bottom) / (top - bottom)) }
     }
 
-    /// The pre-market, regular, and after-hours stretches of a line, as index ranges to stroke. Each
-    /// extended stretch reaches into the neighboring regular point so the pieces join.
-    static func segments(count: Int, preCount: Int, postCount: Int) -> [(indices: ClosedRange<Int>, phase: MarketPhase)] {
-        let regularStart = preCount
-        let regularEnd = count - postCount - 1
-        var segments: [(ClosedRange<Int>, MarketPhase)] = []
-        func add(_ lower: Int, _ upper: Int, _ phase: MarketPhase) {
-            let lower = max(lower, 0), upper = min(upper, count - 1)
-            if lower < upper { segments.append((lower...upper, phase)) }
+    /// The line's stretches, one per run of points from the same session, as index ranges to stroke.
+    /// Each stretch after the first starts at the previous one's last point so the pieces join.
+    static func segments(_ sessions: [Session]) -> [(indices: ClosedRange<Int>, session: Session)] {
+        var segments: [(ClosedRange<Int>, Session)] = []
+        var runStart = 0
+        for index in sessions.indices where index == sessions.count - 1 || sessions[index + 1] != sessions[index] {
+            let lower = segments.isEmpty ? runStart : runStart - 1
+            if lower < index { segments.append((lower...index, sessions[index])) }
+            runStart = index + 1
         }
-        if preCount > 0 { add(0, regularStart, .preMarket) }
-        add(regularStart, regularEnd, .open)
-        if postCount > 0 { add(regularEnd, count - 1, .afterHours) }
         return segments
     }
 }

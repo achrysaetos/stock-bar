@@ -9,19 +9,19 @@ struct Quote: Equatable, Sendable {
     let price: Double
     let previousClose: Double
     let decimals: Int
-    /// The day's closes in order, nulls dropped: `preCount` pre-market points, then the regular
-    /// session, then `postCount` after-hours points.
+    /// The closes of the day the data is from, in order, nulls dropped.
     let points: [Point]
-    var preCount = 0
-    var postCount = 0
-    let session: ClosedRange<Date>
-    /// Pre-market open to after-hours close; nil for symbols without extended hours, such as indexes.
-    var extendedHours: ClosedRange<Date>?
+    /// The trading hours of the day `points` is from. The line spans them.
+    let day: TradingHours
+    /// The trading hours Yahoo reports for now. Overnight they move to the next trading day while
+    /// `points` still holds the last one, so only market state uses them.
+    let current: TradingHours
     var fiftyTwoWeekHigh: Double?
 
     struct Point: Equatable, Sendable {
         let time: Date
         let price: Double
+        var session: Session = .regular
     }
 
     var change: Double { price - previousClose }
@@ -29,45 +29,77 @@ struct Quote: Equatable, Sendable {
     /// Index symbols like `^GSPC` mean nothing to most people, so indexes go by name.
     var label: String { symbol.hasPrefix("^") ? name : symbol }
 
-    /// The latest pre-market or after-hours trade, with its move against the last regular close. Nil
-    /// when the newest point is from the regular session. It stays set overnight, until the next day's
-    /// data replaces it.
+    /// The latest trade when the newest point is from pre-market or after hours, with its move from the
+    /// last regular close. It stays until the next day's data replaces it.
     var extendedTrade: ExtendedTrade? {
-        guard price != 0, let last = points.last?.price else { return nil }
-        if postCount > 0 { return ExtendedTrade(phase: .afterHours, price: last, fraction: last / price - 1) }
-        if preCount > 0, preCount == points.count {
-            return ExtendedTrade(phase: .preMarket, price: last, fraction: last / price - 1)
-        }
-        return nil
+        guard price != 0, let last = points.last, last.session != .regular else { return nil }
+        return ExtendedTrade(session: last.session, price: last.price, fraction: last.price / price - 1)
     }
 
     struct ExtendedTrade: Equatable {
-        /// `.preMarket` or `.afterHours`.
-        let phase: MarketPhase
+        let session: Session
         let price: Double
         let fraction: Double
     }
 
+    /// What the menu bar and a watchlist row lead with: the latest extended-hours trade when there is
+    /// one, otherwise the regular price and the day's change.
+    var headline: (price: Double, fraction: Double, isExtended: Bool) {
+        if let trade = extendedTrade { return (trade.price, trade.fraction, true) }
+        return (price, changeFraction, false)
+    }
+
     /// Each stretch of the line takes the direction of the number it belongs to: the latest extended
-    /// session's stretch follows that trade's move from the close, as the menu bar's percent does, and
-    /// the rest follows the day's change.
-    func lineRises(in phase: MarketPhase) -> Bool {
-        if let trade = extendedTrade, trade.phase == phase { return !Format.isDown(trade.fraction) }
+    /// session's stretch follows that trade's move from the close, as the headline does, and the rest
+    /// follows the day's change.
+    func lineRises(in session: Session) -> Bool {
+        if let trade = extendedTrade, trade.session == session { return !Format.isDown(trade.fraction) }
         return !Format.isDown(changeFraction)
     }
 
-    /// The span the line covers: the whole trading day, extended hours included, so a point's position
-    /// shows its time of day.
-    var window: ClosedRange<Date> { extendedHours ?? session }
+    func phase(at date: Date) -> MarketPhase { current.phase(at: date) }
+    func isTrading(at date: Date) -> Bool { phase(at: date) != .closed }
+}
 
-    /// Yahoo's chart response has no market-state field; the trading periods are the only signal.
+/// Which part of the trading day a point is from.
+enum Session: Equatable, Sendable {
+    case preMarket, regular, afterHours
+
+    var title: String {
+        switch self {
+        case .preMarket: "Pre-market"
+        case .regular: "Regular session"
+        case .afterHours: "After hours"
+        }
+    }
+}
+
+/// One trading day's hours. Yahoo's chart response has no market-state field; these are the only signal.
+struct TradingHours: Equatable, Sendable {
+    let regular: ClosedRange<Date>
+    /// Pre-market open to after-hours close; nil for symbols without extended hours, such as indexes.
+    var extended: ClosedRange<Date>?
+
+    var span: ClosedRange<Date> { extended ?? regular }
+
     func phase(at date: Date) -> MarketPhase {
-        if session.contains(date) { return .open }
-        guard let extendedHours, extendedHours.contains(date) else { return .closed }
-        return date < session.lowerBound ? .preMarket : .afterHours
+        if regular.contains(date) { return .open }
+        guard let extended, extended.contains(date) else { return .closed }
+        return date < regular.lowerBound ? .preMarket : .afterHours
     }
 
-    func isTrading(at date: Date) -> Bool { phase(at: date) != .closed }
+    /// Bars are stamped at the start of their interval, so the bar stamped at the closing bell is the
+    /// first after-hours bar.
+    func session(of time: Date) -> Session {
+        guard extended != nil else { return .regular }
+        if time < regular.lowerBound { return .preMarket }
+        return time < regular.upperBound ? .regular : .afterHours
+    }
+
+    /// The earliest trading start after `date`, if these hours have one.
+    func nextOpen(after date: Date) -> Date? {
+        [extended?.lowerBound, regular.lowerBound].compactMap { $0 }.filter { $0 > date }.min()
+    }
 }
 
 enum MarketPhase: Equatable, Sendable {
@@ -110,45 +142,48 @@ enum QuoteError: Error, Equatable, Sendable {
 
 extension Quote {
     static func parse(_ data: Data) throws(QuoteError) -> Quote {
-        guard let chart = try? JSONDecoder().decode(ChartResponse.self, from: data).chart else {
+        guard let result = try? JSONDecoder().decode(ChartResponse.self, from: data).chart.result?.first else {
             throw .unreadable
         }
-        if chart.error?.code == "Not Found" { throw .notFound }
-        guard let result = chart.result?.first else { throw .unreadable }
         let meta = result.meta
-        let periods = meta.currentTradingPeriod
-        let regular = periods.regular
-        guard regular.start <= regular.end else { throw .unreadable }
-        let closes = result.indicators.quote.first?.close ?? []
-        let timed = zip(result.timestamp ?? [], closes).compactMap { time, close in
-            close.map { Point(time: Date(timeIntervalSince1970: time), price: $0) }
+        let hasExtendedHours = meta.hasPrePostMarketData == true
+        guard let current = TradingHours(meta.currentTradingPeriod, extendedHours: hasExtendedHours) else {
+            throw .unreadable
         }
-        var quote = Quote(
+        let day = meta.tradingPeriods.flatMap { TradingHours($0, extendedHours: hasExtendedHours) } ?? current
+        let closes = result.indicators.quote.first?.close ?? []
+        let points = zip(result.timestamp ?? [], closes).compactMap { time, close in
+            close.map { price in
+                let time = Date(timeIntervalSince1970: time)
+                return Point(time: time, price: price, session: day.session(of: time))
+            }
+        }
+        return Quote(
             symbol: meta.symbol,
             name: meta.shortName ?? meta.symbol,
             price: meta.regularMarketPrice,
             previousClose: meta.chartPreviousClose ?? meta.previousClose ?? meta.regularMarketPrice,
             decimals: meta.priceHint ?? 2,
-            points: timed,
-            session: Date(timeIntervalSince1970: regular.start)...Date(timeIntervalSince1970: regular.end)
+            points: points,
+            day: day,
+            current: current,
+            fiftyTwoWeekHigh: meta.fiftyTwoWeekHigh
         )
-        quote.fiftyTwoWeekHigh = meta.fiftyTwoWeekHigh
-        if meta.hasPrePostMarketData == true, let pre = periods.pre, let post = periods.post, pre.start <= post.end {
-            // The bar stamped at the closing bell belongs to the regular session.
-            quote.preCount = timed.count { $0.time < quote.session.lowerBound }
-            quote.postCount = timed.count { $0.time > quote.session.upperBound }
-            quote.extendedHours = Date(timeIntervalSince1970: pre.start)...Date(timeIntervalSince1970: post.end)
+    }
+}
+
+private extension TradingHours {
+    init?(_ periods: ChartResponse.Periods, extendedHours: Bool) {
+        guard let regular = periods.regular?.range else { return nil }
+        self.regular = regular
+        if extendedHours, let pre = periods.pre, let post = periods.post, pre.start <= post.end {
+            extended = Date(timeIntervalSince1970: pre.start)...Date(timeIntervalSince1970: post.end)
         }
-        return quote
     }
 }
 
 private struct ChartResponse: Decodable {
-    struct Chart: Decodable {
-        let result: [Result]?
-        let error: Failure?
-    }
-    struct Failure: Decodable { let code: String }
+    struct Chart: Decodable { let result: [Result]? }
     struct Result: Decodable {
         let meta: Meta
         let timestamp: [Double]?
@@ -163,16 +198,39 @@ private struct ChartResponse: Decodable {
         let priceHint: Int?
         let fiftyTwoWeekHigh: Double?
         let hasPrePostMarketData: Bool?
-        let currentTradingPeriod: TradingPeriods
+        /// Now: today's hours, or the next trading day's overnight.
+        let currentTradingPeriod: Periods
+        /// The hours of the day the points are from.
+        let tradingPeriods: Periods?
     }
-    struct TradingPeriods: Decodable {
-        let pre: Period?
-        let regular: Period
-        let post: Period?
+    /// `currentTradingPeriod` holds one period per session. `tradingPeriods` holds nested lists, keyed
+    /// by session for symbols with extended hours and a bare list of regular periods for the rest.
+    struct Periods: Decodable {
+        var pre: Period?
+        var regular: Period?
+        var post: Period?
+
+        private enum Keys: String, CodingKey { case pre, regular, post }
+
+        init(from decoder: Decoder) throws {
+            if let keyed = try? decoder.container(keyedBy: Keys.self) {
+                func period(_ key: Keys) -> Period? {
+                    (try? keyed.decode(Period.self, forKey: key))
+                        ?? (try? keyed.decode([[Period]].self, forKey: key))?.first?.first
+                }
+                (pre, regular, post) = (period(.pre), period(.regular), period(.post))
+            } else {
+                regular = (try? decoder.singleValueContainer().decode([[Period]].self))?.first?.first
+            }
+        }
     }
     struct Period: Decodable {
         let start: Double
         let end: Double
+
+        var range: ClosedRange<Date>? {
+            start <= end ? Date(timeIntervalSince1970: start)...Date(timeIntervalSince1970: end) : nil
+        }
     }
     struct Indicators: Decodable { let quote: [Series] }
     struct Series: Decodable { let close: [Double?]? }
@@ -231,6 +289,22 @@ enum Format {
         (fraction * 10_000).rounded() < 0
     }
 
+    /// A watchlist row's caption: the error, the last update once the numbers are out of date, the
+    /// close outside regular hours (with the day's change after hours; before the open it is zero), or
+    /// the distance below the 52-week high.
+    static func caption(_ entry: Entry, stale: Bool) -> String? {
+        if let error = entry.error { return error.caption }
+        if stale, let fetchedAt = entry.fetchedAt {
+            return "Updated \(fetchedAt.formatted(date: .omitted, time: .shortened))"
+        }
+        guard let quote = entry.quote else { return nil }
+        if let trade = quote.extendedTrade {
+            let close = "Close \(price(quote.price, decimals: quote.decimals))"
+            return trade.session == .afterHours ? "\(close) (\(percent(quote.changeFraction)))" : close
+        }
+        return quote.fiftyTwoWeekHigh.flatMap { belowHigh(price: quote.price, high: $0) }
+    }
+
     /// Stands in for a number too old to trust.
     static let placeholder = "\u{2014}"
 
@@ -245,9 +319,9 @@ enum Format {
         let close = price(quote.price, decimals: quote.decimals)
         var text = "\(quote.label) "
         if let trade = quote.extendedTrade {
-            text += "\(price(trade.price, decimals: quote.decimals)) \(trade.phase.title.lowercased()), "
+            text += "\(price(trade.price, decimals: quote.decimals)) \(trade.session.title.lowercased()), "
                 + "\(move(trade.fraction)) from the \(close) close, "
-            if trade.phase == .afterHours { text += day + ", " }
+            if trade.session == .afterHours { text += day + ", " }
         } else {
             text += "\(close), \(day), "
         }

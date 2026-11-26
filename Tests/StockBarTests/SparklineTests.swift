@@ -40,20 +40,25 @@ import Testing
     }
 
     @Test func extendedSegmentsJoinTheRegularSession() {
-        let segments = Sparkline.segments(count: 10, preCount: 3, postCount: 2)
-        #expect(segments.map(\.indices) == [0...3, 3...7, 7...9])
-        #expect(segments.map(\.phase) == [.preMarket, .open, .afterHours])
+        let sessions: [Session] = [.preMarket, .preMarket, .preMarket, .regular, .regular, .regular, .regular, .regular, .afterHours, .afterHours]
+        let segments = Sparkline.segments(sessions)
+        #expect(segments.map(\.indices) == [0...2, 2...7, 7...9])
+        #expect(segments.map(\.session) == [.preMarket, .regular, .afterHours])
     }
 
     @Test func regularOnlyLineIsOneSegment() {
-        let segments = Sparkline.segments(count: 5, preCount: 0, postCount: 0)
-        #expect(segments.map(\.indices) == [0...4])
+        #expect(Sparkline.segments(Array(repeating: .regular, count: 5)).map(\.indices) == [0...4])
     }
 
-    @Test func preMarketOnlyLineIsOneFaintSegment() {
-        let segments = Sparkline.segments(count: 4, preCount: 4, postCount: 0)
-        #expect(segments.map(\.indices) == [0...3])
-        #expect(segments.map(\.phase) == [.preMarket])
+    @Test func singleAfterHoursPointStillJoinsTheLine() {
+        let segments = Sparkline.segments([.regular, .regular, .afterHours])
+        #expect(segments.map(\.indices) == [0...1, 1...2])
+        #expect(segments.map(\.session) == [.regular, .afterHours])
+    }
+
+    @Test func fewerThanTwoPointsHaveNoSegments() {
+        #expect(Sparkline.segments([]).isEmpty)
+        #expect(Sparkline.segments([.preMarket]).isEmpty)
     }
 
     @Test func pointsSitAtTheirTimeOfDay() {
@@ -72,8 +77,7 @@ import Testing
         let quote = try parseFixture("nvda-prepost")
         let firstHour = Quote(
             symbol: quote.symbol, name: quote.name, price: quote.price, previousClose: quote.previousClose,
-            decimals: quote.decimals, points: Array(quote.points.prefix(12)), preCount: 12,
-            session: quote.session, extendedHours: quote.extendedHours
+            decimals: quote.decimals, points: Array(quote.points.prefix(12)), day: quote.day, current: quote.current
         )
         let layout = Sparkline.layout(firstHour)
         #expect(layout.count == 12)
@@ -85,8 +89,8 @@ import Testing
     @Test func closingBellSitsAtItsTimeOfDay() throws {
         let quote = try parseFixture("nvda-prepost")
         let layout = Sparkline.layout(quote)
-        let closingBell = layout[quote.points.count - quote.postCount - 1]
+        let closingBell = try #require(quote.points.firstIndex { $0.session == .afterHours })
         // 4:00 PM is 12 of the 16 hours from 4:00 AM to 8:00 PM.
-        #expect(abs(closingBell.x - 0.75) < 1e-9)
+        #expect(abs(layout[closingBell].x - 0.75) < 1e-9)
     }
 }
