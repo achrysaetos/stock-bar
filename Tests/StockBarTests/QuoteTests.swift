@@ -168,6 +168,13 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         #expect(Format.percent(0) == "+0.00%")
     }
 
+    @Test func changeThatRoundsToZeroIsNotDown() {
+        #expect(Format.percent(-0.00004) == "+0.00%")
+        #expect(!Format.isDown(-0.00004))
+        #expect(Format.isDown(-0.00005))
+        #expect(Format.percent(-0.00005) == "\u{2212}0.01%")
+    }
+
     @Test func summaryReadsDirectionAndMarketState() throws {
         let quote = try parseFixture("gspc-1d")
         let summary = Format.summary(quote, phase: .closed, stale: false)

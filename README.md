@@ -41,5 +41,6 @@ Stock Bar reads the unofficial Yahoo Finance chart endpoint (`query1.finance.yah
 - Quotes can be delayed. Yahoo sets the delay per exchange, often 15 minutes.
 - Stock Bar fetches every symbol once a minute while any market in the list is trading, pre-market and after-hours included, and every 15 minutes when all are closed.
 - If Yahoo answers with HTTP 429 (rate limited), Stock Bar keeps the last numbers and waits 5 minutes.
+- Numbers that are out of date show as dashes (—) in the menu bar and the watchlist, while the line stays. A quote is out of date when its last successful fetch is over 5 minutes old while its market trades, or over 20 minutes old otherwise, as after the Mac has been offline.
 - The market counts as open while the current time is inside Yahoo's regular trading period for that symbol, and as pre-market or after hours inside its extended periods. Holidays and early closes follow whatever Yahoo reports. Indexes such as `^GSPC` have no pre-market or after-hours trading.
 - Mutual funds price once a day, so their rows have no line.

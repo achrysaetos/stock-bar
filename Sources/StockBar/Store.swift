@@ -9,9 +9,13 @@ struct Entry: Equatable, Sendable {
     /// The last successful fetch.
     var fetchedAt: Date?
 
+    /// Old enough that the numbers may no longer be right: 5 minutes while the market trades, or 20
+    /// minutes otherwise. Closed markets are fetched every 15 minutes, so 20 means fetches are failing,
+    /// and a quote from a past day can't tell whether a new session has started.
     func isStale(at now: Date) -> Bool {
         guard let quote, let fetchedAt else { return false }
-        return quote.isTrading(at: now) && now.timeIntervalSince(fetchedAt) > 5 * 60
+        let age = now.timeIntervalSince(fetchedAt)
+        return age > (quote.isTrading(at: now) ? 5 : 20) * 60
     }
 }
 

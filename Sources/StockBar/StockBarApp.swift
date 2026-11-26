@@ -49,8 +49,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             let entry = store.entries[store.pinned]
             if let entry, let quote = entry.quote {
                 let now = Date.now
-                let image = StatusImage.image(for: quote)
-                let summary = Format.summary(quote, phase: quote.phase(at: now), stale: entry.isStale(at: now))
+                let stale = entry.isStale(at: now)
+                let image = StatusImage.image(for: quote, stale: stale)
+                let summary = Format.summary(quote, phase: quote.phase(at: now), stale: stale)
                 image.accessibilityDescription = summary
                 button.title = ""
                 button.image = image

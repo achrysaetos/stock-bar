@@ -19,19 +19,20 @@ enum StatusImage {
     /// Pre-market and after-hours stretches of the line are drawn fainter than the regular session.
     static let extendedAlpha: CGFloat = 0.4
 
-    static func image(for quote: Quote) -> NSImage {
+    /// A stale quote keeps its line but shows dashes for the price and percent.
+    static func image(for quote: Quote, stale: Bool) -> NSImage {
         // Outside regular hours the latest trade leads. The asterisk marks its move as not the day's
         // change; the line's faint stretches show which session it's from.
         let trade = quote.extendedTrade
         let label = trade == nil ? quote.label : quote.label + "*"
         let price = trade?.price ?? quote.price
         let fraction = trade?.fraction ?? quote.changeFraction
-        let rising = fraction >= 0
+        let falling = Format.isDown(fraction)
         let lineRises = quote.lineRises
         let rows: [(String, NSFont, CGFloat)] = [
             (label, labelFont, 14),
-            (Format.price(price, decimals: quote.decimals), priceFont, 6.5),
-            (Format.percent(fraction), percentFont, -1),
+            (stale ? Format.placeholder : Format.price(price, decimals: quote.decimals), priceFont, 6.5),
+            (stale ? Format.placeholder : Format.percent(fraction), percentFont, -1),
         ]
         let textWidth = ceil(rows.map { ($0.0 as NSString).size(withAttributes: [.font: $0.1]).width }.max() ?? 0)
         let width = textWidth + gap + lineLength
@@ -40,7 +41,7 @@ enum StatusImage {
         return NSImage(size: NSSize(width: width, height: height), flipped: false) { _ in
             // Colors are made here, not above: deriving one (withAlphaComponent) outside drawing fixes it
             // to the app's appearance instead of the menu bar's.
-            let trend = rising ? risingColor : fallingColor
+            let trend = stale ? NSColor.labelColor : falling ? fallingColor : risingColor
             let lineColor = lineRises ? risingColor : fallingColor
             let colors = [NSColor.labelColor.withAlphaComponent(0.65), .labelColor, trend]
             for ((text, font, y), color) in zip(rows, colors) {

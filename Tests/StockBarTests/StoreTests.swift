@@ -118,13 +118,20 @@ private final class Failing: @unchecked Sendable {
         #expect(Store.delay(after: [entry(open: true)], rateLimited: true, now: now) == .seconds(300))
     }
 
-    @Test func staleOnlyWhileOpenAndOlderThanFiveMinutes() {
+    @Test func staleAfterFiveMinutesWhileOpen() {
         var open = entry(open: true)
         #expect(!open.isStale(at: now.addingTimeInterval(59)))
         open.fetchedAt = now.addingTimeInterval(-301)
         #expect(open.isStale(at: now))
+    }
+
+    @Test func staleAfterTwentyMinutesWhileClosed() {
+        // A closed market is fetched every 15 minutes, so a 20-minute-old quote means fetches are failing,
+        // as after a weekend offline, when Friday's quote can't tell that Monday has started.
         var closed = entry(open: false)
-        closed.fetchedAt = now.addingTimeInterval(-3600)
+        closed.fetchedAt = now.addingTimeInterval(-16 * 60)
         #expect(!closed.isStale(at: now))
+        closed.fetchedAt = now.addingTimeInterval(-21 * 60)
+        #expect(closed.isStale(at: now))
     }
 }

@@ -51,8 +51,8 @@ struct Quote: Equatable, Sendable {
     /// Before the open the day's change is zero, so a pre-market-only line takes the pre-market move's
     /// direction instead.
     var lineRises: Bool {
-        if let trade = extendedTrade, trade.phase == .preMarket { return trade.fraction >= 0 }
-        return change >= 0
+        if let trade = extendedTrade, trade.phase == .preMarket { return !Format.isDown(trade.fraction) }
+        return !Format.isDown(changeFraction)
     }
 
     /// The span the line covers: the whole trading day, extended hours included, so a point's position
@@ -210,15 +210,24 @@ enum Format {
     static func percent(_ fraction: Double) -> String {
         let hundredths = (fraction * 10_000).rounded()
         let digits = String(format: "%.2f", abs(hundredths) / 100)
-        return (hundredths < 0 ? "\u{2212}" : "+") + digits + "%"
+        return (isDown(fraction) ? "\u{2212}" : "+") + digits + "%"
     }
+
+    /// Whether `percent` shows the change as a loss. Colors follow this, not the unrounded value, so a
+    /// change shown as `+0.00%` is never drawn red.
+    static func isDown(_ fraction: Double) -> Bool {
+        (fraction * 10_000).rounded() < 0
+    }
+
+    /// Stands in for a number too old to trust.
+    static let placeholder = "\u{2014}"
 
     /// "S&P 500 7,182.78, down 0.25% today, market closed", or outside regular hours "NVDA 151.22
     /// after hours, up 1.29% from the 149.30 close, down 3.91% today, market closed", for VoiceOver
     /// and the tooltip.
     static func summary(_ quote: Quote, phase: MarketPhase, stale: Bool) -> String {
         func move(_ fraction: Double) -> String {
-            (fraction < 0 ? "down " : "up ") + String(format: "%.2f", abs(fraction) * 100) + "%"
+            (isDown(fraction) ? "down " : "up ") + String(format: "%.2f", abs(fraction) * 100) + "%"
         }
         let day = move(quote.changeFraction) + " today"
         let close = price(quote.price, decimals: quote.decimals)
@@ -231,7 +240,7 @@ enum Format {
             text += "\(close), \(day), "
         }
         text += phase.title.lowercased()
-        if stale { text += ", not updated in over 5 minutes" }
+        if stale { text += ", out of date" }
         return text
     }
 }
