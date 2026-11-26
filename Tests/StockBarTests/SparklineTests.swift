@@ -89,18 +89,4 @@ import Testing
         // 4:00 PM is 12 of the 16 hours from 4:00 AM to 8:00 PM.
         #expect(abs(closingBell.x - 0.75) < 1e-9)
     }
-
-    @Test func baselineSitsAtThePreviousClose() throws {
-        let quote = try parseFixture("nvda-prepost")
-        let layout = Sparkline.layout(quote)
-        let baseline = Sparkline.baseline(quote)
-        // NVDA spent the whole day below its 155.38 previous close, so the line stays under the baseline.
-        #expect(layout.allSatisfy { $0.y < baseline })
-        #expect(baseline <= 1)
-    }
-
-    @Test func baselineWithoutPointsSitsMidHeight() throws {
-        let quote = try parseFixture("fund-no-points")
-        #expect(Sparkline.baseline(quote) == 0.5)
-    }
 }

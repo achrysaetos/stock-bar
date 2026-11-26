@@ -10,14 +10,6 @@ enum Sparkline {
         return zip(xs, ys).map { CGPoint(x: $0, y: $1) }
     }
 
-    /// The previous close's height on the line's scale, for the dotted reference line drawn across the
-    /// whole day. Mid-height when there is nothing to scale against yet.
-    static func baseline(_ quote: Quote) -> CGFloat {
-        // The scale already takes in the previous close, so appending it leaves the scale unchanged.
-        let prices = quote.points.map(\.price) + [quote.previousClose]
-        return normalized(points: prices, previousClose: quote.previousClose).last ?? 0.5
-    }
-
     /// Each time's place in the window, 0 at its start and 1 at its end. Times outside it are clamped.
     /// A window with no length spaces the points evenly instead.
     static func positions(times: [Date], window: ClosedRange<Date>) -> [CGFloat] {
@@ -56,18 +48,6 @@ enum Sparkline {
         add(regularStart, regularEnd, true)
         if postCount > 0 { add(regularEnd, count - 1, false) }
         return segments
-    }
-}
-
-/// A horizontal line across the full width at `y`, from 0 at the bottom to 1 at the top.
-struct BaselineShape: Shape {
-    let y: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        Path { path in
-            path.move(to: CGPoint(x: rect.minX, y: rect.maxY - y * rect.height))
-            path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - y * rect.height))
-        }
     }
 }
 

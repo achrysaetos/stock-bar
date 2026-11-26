@@ -18,9 +18,6 @@ enum StatusImage {
     static let risingColor = NSColor(srgbRed: 0.58, green: 0.69, blue: 0.45, alpha: 0.85)
     /// Pre-market and after-hours stretches of the line are drawn fainter than the regular session.
     static let extendedAlpha: CGFloat = 0.4
-    /// The dotted previous-close line, behind the price line.
-    static let baselineAlpha: CGFloat = 0.3
-    static let baselineDash: [CGFloat] = [1, 2]
 
     static func image(for quote: Quote) -> NSImage {
         // Outside regular hours the latest trade leads. The asterisk marks its move as not the day's
@@ -39,7 +36,6 @@ enum StatusImage {
         let textWidth = ceil(rows.map { ($0.0 as NSString).size(withAttributes: [.font: $0.1]).width }.max() ?? 0)
         let width = textWidth + gap + lineLength
         let line = Sparkline.layout(quote)
-        let baseline = Sparkline.baseline(quote)
 
         return NSImage(size: NSSize(width: width, height: height), flipped: false) { _ in
             // Colors are made here, not above: deriving one (withAlphaComponent) outside drawing fixes it
@@ -50,20 +46,13 @@ enum StatusImage {
             for ((text, font, y), color) in zip(rows, colors) {
                 (text as NSString).draw(at: NSPoint(x: 0, y: y), withAttributes: [.font: font, .foregroundColor: color])
             }
+            guard line.count >= 2 else { return true }
             // Inset by half the stroke so the round caps land inside the image.
             let inset = lineWidth / 2
             let left = textWidth + gap + inset
             let drawnLength = lineLength - 2 * inset
             let bottom: CGFloat = 3
             let span: CGFloat = 16
-            let reference = NSBezierPath()
-            reference.move(to: NSPoint(x: left, y: bottom + baseline * span))
-            reference.line(to: NSPoint(x: left + drawnLength, y: bottom + baseline * span))
-            reference.lineWidth = 0.5
-            reference.setLineDash(baselineDash, count: baselineDash.count, phase: 0)
-            NSColor.labelColor.withAlphaComponent(baselineAlpha).setStroke()
-            reference.stroke()
-            guard line.count >= 2 else { return true }
             for (indices, isRegular) in Sparkline.segments(count: line.count, preCount: quote.preCount, postCount: quote.postCount) {
                 let path = NSBezierPath()
                 for index in indices {
