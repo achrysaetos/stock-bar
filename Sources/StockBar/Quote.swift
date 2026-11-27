@@ -355,10 +355,10 @@ enum Format {
         return "Updated \(when)"
     }
 
-    /// A Google search for the symbol's stock card, such as "NVDA stock" or "S&P 500 stock".
+    /// A Google search for the label, such as "NVDA" or "S&P 500".
     static func searchURL(for label: String) -> URL {
         var components = URLComponents(string: "https://www.google.com/search")!
-        components.queryItems = [URLQueryItem(name: "q", value: "\(label) stock")]
+        components.queryItems = [URLQueryItem(name: "q", value: label)]
         return components.url!
     }
 

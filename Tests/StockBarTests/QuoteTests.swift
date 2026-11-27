@@ -288,8 +288,8 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
     }
 
     @Test func searchURLEncodesTheLabel() {
-        #expect(Format.searchURL(for: "NVDA").absoluteString == "https://www.google.com/search?q=NVDA%20stock")
-        #expect(Format.searchURL(for: "S&P 500").absoluteString == "https://www.google.com/search?q=S%26P%20500%20stock")
+        #expect(Format.searchURL(for: "NVDA").absoluteString == "https://www.google.com/search?q=NVDA")
+        #expect(Format.searchURL(for: "S&P 500").absoluteString == "https://www.google.com/search?q=S%26P%20500")
     }
 
     @Test func statusMapsToErrors() {
