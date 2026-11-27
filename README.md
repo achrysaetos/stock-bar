@@ -4,7 +4,7 @@ Stock Bar is a macOS menu bar app that shows one quote in the menu bar and a sho
 
 In the watchlist, each row's caption shows how far the price is below its high over the past year, such as "8.4% below high". Outside regular hours the row shows the latest trade the same way the menu bar does, and the caption measures from that trade.
 
-Click the item to open the watchlist. Each row shows the day's line, the price, and the percent change. Click a row to search Google for its quote. Drag rows to reorder them. Right-click a row to show it in the menu bar or to remove it. Press Command-R or the footer's refresh button to fetch now. Right-click or Control-click the menu bar item for Refresh, Open at Login, and Quit Stock Bar.
+Click the item to open the watchlist. Each row shows the day's line, the price, and the percent change. Drag rows to reorder them. Right-click a row to search Google for it, show it in the menu bar, or remove it. Press Command-R or the footer's refresh button to fetch now. Right-click or Control-click the menu bar item for Refresh, Open at Login, and Quit Stock Bar.
 
 ## Requirements
 

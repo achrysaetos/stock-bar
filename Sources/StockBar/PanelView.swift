@@ -14,9 +14,13 @@ struct PanelView: View {
                         .frame(height: rowHeight - 8)
                         .listRowInsets(EdgeInsets(top: 4, leading: 10, bottom: 4, trailing: 10))
                         .listRowSeparator(.hidden)
-                        .contentShape(Rectangle())
-                        .onTapGesture { open(Format.searchURL(for: store.entries[symbol]?.quote?.label ?? symbol)) }
+                        // In the menu rather than on click: a tap gesture on a row keeps the list from
+                        // starting a drag to reorder.
                         .contextMenu {
+                            Button("Search Google") {
+                                open(Format.searchURL(for: store.entries[symbol]?.quote?.label ?? symbol))
+                            }
+                            Divider()
                             Button("Show in Menu Bar") { store.pin(symbol) }
                                 .disabled(symbol == store.pinned)
                             Button("Remove") { store.remove(symbol) }
