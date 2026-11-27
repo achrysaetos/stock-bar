@@ -2,6 +2,8 @@ import SwiftUI
 
 struct PanelView: View {
     let store: Store
+    /// Opens a link and closes the popover.
+    let open: (URL) -> Void
     private let rowHeight: CGFloat = 44
 
     var body: some View {
@@ -12,6 +14,8 @@ struct PanelView: View {
                         .frame(height: rowHeight - 8)
                         .listRowInsets(EdgeInsets(top: 4, leading: 10, bottom: 4, trailing: 10))
                         .listRowSeparator(.hidden)
+                        .contentShape(Rectangle())
+                        .onTapGesture { open(Format.searchURL(for: store.entries[symbol]?.quote?.label ?? symbol)) }
                         .contextMenu {
                             Button("Show in Menu Bar") { store.pin(symbol) }
                                 .disabled(symbol == store.pinned)

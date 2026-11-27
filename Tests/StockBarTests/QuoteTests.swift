@@ -287,6 +287,11 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
         #expect(Format.percent(0) == "+0.00%")
     }
 
+    @Test func searchURLEncodesTheLabel() {
+        #expect(Format.searchURL(for: "NVDA").absoluteString == "https://www.google.com/search?q=NVDA%20stock")
+        #expect(Format.searchURL(for: "S&P 500").absoluteString == "https://www.google.com/search?q=S%26P%20500%20stock")
+    }
+
     @Test func statusMapsToErrors() {
         #expect(QuoteError(status: 200) == nil)
         #expect(QuoteError(status: 404) == .notFound)

@@ -84,7 +84,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             store.refresh(ifOlderThan: 60)
             // Built per opening and dropped on close, so a hidden panel never re-lays itself out on
             // every fetch round.
-            let controller = NSHostingController(rootView: PanelView(store: store))
+            let controller = NSHostingController(rootView: PanelView(store: store) { [weak self] url in
+                NSWorkspace.shared.open(url)
+                self?.popover.performClose(nil)
+            })
             controller.sizingOptions = .preferredContentSize
             popover.contentViewController = controller
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)

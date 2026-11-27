@@ -355,6 +355,13 @@ enum Format {
         return "Updated \(when)"
     }
 
+    /// A Google search for the symbol's stock card, such as "NVDA stock" or "S&P 500 stock".
+    static func searchURL(for label: String) -> URL {
+        var components = URLComponents(string: "https://www.google.com/search")!
+        components.queryItems = [URLQueryItem(name: "q", value: "\(label) stock")]
+        return components.url!
+    }
+
     /// Stands in for a number too old to trust.
     static let placeholder = "\u{2014}"
 
