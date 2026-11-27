@@ -11,6 +11,7 @@ struct PanelView: View {
                     QuoteRow(symbol: symbol, entry: store.entries[symbol], now: store.now)
                         .frame(height: rowHeight - 8)
                         .listRowInsets(EdgeInsets(top: 4, leading: 10, bottom: 4, trailing: 10))
+                        .listRowSeparator(.hidden)
                         .contextMenu {
                             Button("Show in Menu Bar") { store.pin(symbol) }
                                 .disabled(symbol == store.pinned)

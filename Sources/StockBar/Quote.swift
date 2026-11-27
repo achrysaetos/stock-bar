@@ -336,18 +336,14 @@ enum Format {
         (fraction * 10_000).rounded() < 0
     }
 
-    /// A watchlist row's caption: the error, the last update once the numbers are out of date, the
-    /// close outside regular hours (with the day's change after hours; before the open it is zero), or
-    /// the distance below the 52-week high.
+    /// A watchlist row's caption: the error, the last update once the numbers are out of date, or the
+    /// distance below the 52-week high from the price the row shows (the latest trade outside regular
+    /// hours).
     static func caption(_ entry: Entry, stale: Bool, now: Date = .now) -> String? {
         if let error = entry.error { return error.caption }
         if stale, let fetchedAt = entry.fetchedAt { return updated(fetchedAt, now: now) }
-        guard let quote = entry.quote else { return nil }
-        if let trade = quote.extendedTrade {
-            let close = "Close \(price(quote.price, decimals: quote.decimals))"
-            return trade.session == .afterHours ? "\(close) (\(percent(quote.changeFraction)))" : close
-        }
-        return quote.fiftyTwoWeekHigh.flatMap { belowHigh(price: quote.price, high: $0) }
+        guard let quote = entry.quote, let high = quote.fiftyTwoWeekHigh else { return nil }
+        return belowHigh(price: quote.headline.price, high: high)
     }
 
     /// "Updated 3:45 PM" today, or "Updated Nov 21" for an earlier day, so data from before a weekend

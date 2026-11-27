@@ -223,20 +223,22 @@ func date(_ unix: TimeInterval) -> Date { Date(timeIntervalSince1970: unix) }
 @Suite struct FormatTests {
     let us = Locale(identifier: "en_US")
 
-    @Test func captionShowsTheCloseAndDayChangeAfterHours() throws {
+    @Test func captionMeasuresTheHighFromTheLatestTradeAfterHours() throws {
+        // The row shows the 149.50 after-hours trade, so the caption measures from it, not the 149.30
+        // close (which would read 38.7%).
         let entry = Entry(quote: try parseFixture("nvda-prepost"), fetchedAt: .now)
-        #expect(Format.caption(entry, stale: false) == "Close 149.30 (\u{2212}3.91%)")
+        #expect(Format.caption(entry, stale: false) == "38.6% below high")
     }
 
-    @Test func captionShowsTheCloseAloneBeforeTheOpen() throws {
+    @Test func captionMeasuresTheHighFromTheLatestTradeBeforeTheOpen() throws {
         let json = """
         {"chart":{"result":[{"meta":{"symbol":"X","regularMarketPrice":100,"chartPreviousClose":100,
-        "hasPrePostMarketData":true,"currentTradingPeriod":{"pre":{"start":0,"end":100},
+        "fiftyTwoWeekHigh":110,"hasPrePostMarketData":true,"currentTradingPeriod":{"pre":{"start":0,"end":100},
         "regular":{"start":100,"end":200},"post":{"start":200,"end":300}}},
         "timestamp":[10],"indicators":{"quote":[{"close":[101]}]}}],"error":null}}
         """
         let entry = Entry(quote: try Quote.parse(Data(json.utf8)), fetchedAt: .now)
-        #expect(Format.caption(entry, stale: false) == "Close 100.00")
+        #expect(Format.caption(entry, stale: false) == "8.2% below high")
     }
 
     @Test func captionShowsTheDistanceBelowTheHighDuringTheSession() throws {
